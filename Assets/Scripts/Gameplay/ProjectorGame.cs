@@ -82,6 +82,7 @@ namespace Projector.Gameplay
         bool isLocallyPaused;
         Canvas pauseOverlay;
         Text pauseOverlayText;
+        GameObject raceInstructions;
 
         public bool IsLocallyPaused => isLocallyPaused;
 
@@ -109,6 +110,7 @@ namespace Projector.Gameplay
             }
             CreatePauseOverlay();
             CreateBuildHud();
+            CreateRaceInstructions();
             new GameObject("Controls Tutorial").AddComponent<ControlsTutorial>().transform.SetParent(transform, false);
             Apply(Phase.Value);
         }
@@ -215,6 +217,34 @@ namespace Projector.Gameplay
             pauseOverlayText.verticalOverflow = VerticalWrapMode.Overflow;
             SetFullScreen(pauseOverlayText.rectTransform, new Vector2(0.15f, 0.15f), new Vector2(0.85f, 0.85f));
             overlayObject.SetActive(false);
+        }
+
+        // How to play, in the upper-left corner of the projected 2D game, drawn in the same ink as the countdown.
+        void CreateRaceInstructions()
+        {
+            raceInstructions = new GameObject("Race Instructions");
+            raceInstructions.transform.SetParent(platforms.transform, false);
+            var canvas = raceInstructions.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            var rect = raceInstructions.GetComponent<RectTransform>();
+            rect.pivot = new Vector2(0f, 1f);
+            rect.sizeDelta = new Vector2(1000f, 200f);
+            raceInstructions.transform.localPosition = new Vector3(capture.LevelMin.x + 0.6f, capture.LevelMax.y - 0.5f, -0.1f);
+            raceInstructions.transform.localScale = Vector3.one * 0.01f;
+
+            var label = new GameObject("Text").AddComponent<Text>();
+            label.transform.SetParent(raceInstructions.transform, false);
+            label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.fontSize = 70;
+            label.lineSpacing = 1.1f;
+            label.color = new Color(0.12f, 0.11f, 0.1f);
+            label.alignment = TextAnchor.UpperLeft;
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.raycastTarget = false;
+            label.text = "X to jump\nToggle (L) to move";
+            SetFullScreen(label.rectTransform);
+            raceInstructions.SetActive(false);
         }
 
         // A local, head-relative XR canvas: no collider, prop, or networked scene object is needed.
@@ -725,6 +755,8 @@ namespace Projector.Gameplay
                 platforms.ClearLevel();
             platforms.SetPreviewVisible(building);
             scoreboard.gameObject.SetActive(results);
+            if (raceInstructions != null)
+                raceInstructions.SetActive(racing);
 
             // Items are movable only during building, and the thumbstick drives the runner during the race.
             foreach (var prop in FindObjectsByType<NetworkProp>(FindObjectsSortMode.None))
