@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: LightSquare
-  m_Shader: {fileID: 4800000, guid: 5a5f538f128cb4ae6be57cad5e758964, type: 3}
+  m_Shader: {fileID: 4800000, guid: d08a8a5e317a4453800fc76b6cacc201, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
