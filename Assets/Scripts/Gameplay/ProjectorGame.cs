@@ -109,6 +109,7 @@ namespace Projector.Gameplay
             }
             CreatePauseOverlay();
             CreateBuildHud();
+            new GameObject("Controls Tutorial").AddComponent<ControlsTutorial>().transform.SetParent(transform, false);
             Apply(Phase.Value);
         }
 

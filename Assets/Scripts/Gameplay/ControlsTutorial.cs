@@ -1,0 +1,247 @@
+using System.Collections.Generic;
+using Unity.XR.CoreUtils;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+namespace Projector.Gameplay
+{
+    // First-spawn controller tutorial: white text floating beside each controller (left of the left one,
+    // right of the right one), no background. Each line explains one control and the matching part of the
+    // controller model pulses. Using the control fades that line out and stops the pulse.
+    // Steps stay done for the rest of the app session, so coming back to the room doesn't repeat them.
+    // Shown only while building (locomotion is off and the left stick drives the runner during the race).
+    public class ControlsTutorial : MonoBehaviour
+    {
+        enum Side { Left, Right }
+
+        class Step
+        {
+            public string Text;
+            public Side Side;
+            public string[] Parts;          // controller model parts to pulse, on this step's side
+            public System.Func<bool> Done;
+            public Text Label;
+            public readonly List<Renderer> Highlighted = new List<Renderer>();
+            public float FadeStart = -1f;
+            public bool Finished;
+        }
+
+        const float FadeSeconds = 0.6f;
+        const float SideOffset = 0.07f;     // metres beside the controller, in view space
+        const float LineSpacing = 0.028f;
+        const float CanvasScale = 0.0005f;  // 1 canvas px = 0.5 mm
+        static readonly Color HighlightColor = new Color(1f, 0.8f, 0.2f);
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+
+        // Per app session: a finished step never comes back.
+        static readonly HashSet<string> completed = new HashSet<string>();
+
+        readonly List<Step> steps = new List<Step>();
+        InputAction leftStick, rightStick, grip;
+        Transform leftController, rightController;
+        Camera head;
+        Transform canvasRoot;
+        MaterialPropertyBlock block;
+        float nextSearch;
+
+        void Awake()
+        {
+            block = new MaterialPropertyBlock();
+
+            leftStick = new InputAction("Tutorial Move", InputActionType.Value, "<XRController>{LeftHand}/{Primary2DAxis}");
+            rightStick = new InputAction("Tutorial Turn", InputActionType.Value, "<XRController>{RightHand}/{Primary2DAxis}");
+            grip = new InputAction("Tutorial Grab", InputActionType.Value);
+            grip.AddBinding("<XRController>{LeftHand}/{Grip}");
+            grip.AddBinding("<XRController>{RightHand}/{Grip}");
+            leftStick.Enable();
+            rightStick.Enable();
+            grip.Enable();
+
+            steps.Add(new Step
+            {
+                Text = "Left thumbstick: move", Side = Side.Left, Parts = new[] { "ThumbStick" },
+                Done = () => leftStick.ReadValue<Vector2>().magnitude > 0.5f
+            });
+            steps.Add(new Step
+            {
+                Text = "Right thumbstick: turn", Side = Side.Right, Parts = new[] { "ThumbStick" },
+                Done = () => Mathf.Abs(rightStick.ReadValue<Vector2>().x) > 0.5f
+            });
+            steps.Add(new Step
+            {
+                Text = "Squeeze grip: pick up", Side = Side.Right, Parts = new[] { "Bumper" },
+                Done = () => grip.ReadValue<float>() > 0.5f
+            });
+            steps.RemoveAll(step => completed.Contains(step.Text));
+            if (steps.Count == 0)
+            {
+                Destroy(this);
+                return;
+            }
+
+            canvasRoot = new GameObject("Controls Tutorial").transform;
+            foreach (var step in steps)
+                step.Label = CreateLabel(step);
+        }
+
+        void OnDestroy()
+        {
+            leftStick?.Dispose();
+            rightStick?.Dispose();
+            grip?.Dispose();
+            foreach (var step in steps)
+                ClearHighlight(step);
+            if (canvasRoot != null)
+                Destroy(canvasRoot.gameObject);
+        }
+
+        Text CreateLabel(Step step)
+        {
+            var canvasObject = new GameObject(step.Text);
+            canvasObject.transform.SetParent(canvasRoot, false);
+            var canvas = canvasObject.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            var rect = canvasObject.GetComponent<RectTransform>();
+            rect.sizeDelta = new Vector2(520f, 60f);
+            // The text grows away from the controller: right-anchored on the left side, left-anchored on the right.
+            rect.pivot = new Vector2(step.Side == Side.Left ? 1f : 0f, 0.5f);
+            canvasObject.transform.localScale = Vector3.one * CanvasScale;
+
+            var label = new GameObject("Text").AddComponent<Text>();
+            label.transform.SetParent(canvasObject.transform, false);
+            label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.fontSize = 40;
+            label.fontStyle = FontStyle.Bold;
+            label.color = Color.white;
+            label.alignment = step.Side == Side.Left ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.raycastTarget = false;
+            label.text = step.Text;
+            var labelRect = label.rectTransform;
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+            // A thin dark edge keeps white text readable against the bright screen; it isn't a background.
+            var outline = label.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0f, 0f, 0f, 0.7f);
+            outline.effectDistance = new Vector2(2f, -2f);
+            return label;
+        }
+
+        bool Visible
+        {
+            get
+            {
+                var game = ProjectorGame.Current;
+                return game == null || (game.Phase.Value == GamePhase.Building && !game.IsLocallyPaused);
+            }
+        }
+
+        void LateUpdate()
+        {
+            FindRig();
+            var visible = Visible && head != null && leftController != null && rightController != null;
+            canvasRoot.gameObject.SetActive(visible);
+
+            var pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f);
+            int leftLine = 0, rightLine = 0;
+            foreach (var step in steps)
+            {
+                if (step.Finished)
+                    continue;
+
+                if (visible && step.FadeStart < 0f && step.Done())
+                {
+                    step.FadeStart = Time.time;
+                    completed.Add(step.Text);
+                    ClearHighlight(step);
+                }
+
+                var alpha = 1f;
+                if (step.FadeStart >= 0f)
+                {
+                    alpha = 1f - (Time.time - step.FadeStart) / FadeSeconds;
+                    if (alpha <= 0f)
+                    {
+                        step.Finished = true;
+                        step.Label.canvas.gameObject.SetActive(false);
+                        continue;
+                    }
+                }
+                step.Label.color = new Color(1f, 1f, 1f, alpha);
+
+                if (!visible)
+                {
+                    ClearHighlight(step);
+                    continue;
+                }
+
+                var controller = step.Side == Side.Left ? leftController : rightController;
+                var line = step.Side == Side.Left ? leftLine++ : rightLine++;
+                Place(step.Label.canvas.transform, controller, step.Side, line);
+                if (step.FadeStart < 0f)
+                    Highlight(step, controller, pulse);
+            }
+
+            if (steps.TrueForAll(step => step.Finished))
+                Destroy(this);
+        }
+
+        // Beside the controller as the player sees it, facing the head, lines stacked downward.
+        void Place(Transform label, Transform controller, Side side, int line)
+        {
+            var camera = head.transform;
+            var sideways = (side == Side.Left ? -1f : 1f) * SideOffset;
+            label.position = controller.position + camera.right * sideways - camera.up * (line * LineSpacing);
+            label.rotation = Quaternion.LookRotation(label.position - camera.position, camera.up);
+        }
+
+        void Highlight(Step step, Transform controller, float pulse)
+        {
+            if (step.Highlighted.Count == 0)
+                foreach (var part in controller.GetComponentsInChildren<Transform>(true))
+                    if (System.Array.IndexOf(step.Parts, part.name) >= 0 && part.TryGetComponent<Renderer>(out var partRenderer))
+                        step.Highlighted.Add(partRenderer);
+
+            foreach (var partRenderer in step.Highlighted)
+            {
+                if (partRenderer == null)
+                    continue;
+                var material = partRenderer.sharedMaterial;
+                var original = material != null && material.HasProperty(BaseColorId) ? material.GetColor(BaseColorId) : Color.grey;
+                block.SetColor(BaseColorId, Color.Lerp(original, HighlightColor, 0.35f + 0.65f * pulse));
+                partRenderer.SetPropertyBlock(block);
+            }
+        }
+
+        static void ClearHighlight(Step step)
+        {
+            foreach (var partRenderer in step.Highlighted)
+                if (partRenderer != null)
+                    partRenderer.SetPropertyBlock(null);
+        }
+
+        // The rig belongs to the scene; look it up lazily (and again if it was replaced) a few times a second.
+        void FindRig()
+        {
+            if ((head != null && leftController != null && rightController != null) || Time.time < nextSearch)
+                return;
+            nextSearch = Time.time + 0.5f;
+
+            var origin = FindFirstObjectByType<XROrigin>();
+            if (origin == null)
+                return;
+            head = origin.Camera;
+            foreach (var child in origin.GetComponentsInChildren<Transform>(true))
+            {
+                if (child.name == "Left Controller")
+                    leftController = child;
+                else if (child.name == "Right Controller")
+                    rightController = child;
+            }
+        }
+    }
+}
