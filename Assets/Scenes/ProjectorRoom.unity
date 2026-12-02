@@ -2426,6 +2426,7 @@ MonoBehaviour:
   race: {fileID: 599042258}
   scoreboard: {fileID: 1454215724}
   hudText: {fileID: 1510034802}
+  buttonSprite: {fileID: 10905, guid: 0000000000000000f000000000000000, type: 0}
   rope: {fileID: 1015810342}
   viewingSpots:
   - {fileID: 465904077}

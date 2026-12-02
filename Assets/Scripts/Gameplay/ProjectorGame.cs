@@ -39,6 +39,8 @@ namespace Projector.Gameplay
         [SerializeField] Scoreboard scoreboard;
         [Tooltip("The instructions in the square of light beside the rope.")]
         [SerializeField] Text hudText;
+        [Tooltip("The rounded sprite the menu buttons use (Unity's built-in UISprite), so the HUD button matches them.")]
+        [SerializeField] Sprite buttonSprite;
         [SerializeField] PullRope rope;
         [Tooltip("Where each player slot stands to watch the wall during the race.")]
         [SerializeField] Transform[] viewingSpots;
@@ -224,26 +226,29 @@ namespace Projector.Gameplay
             buildHud.renderMode = RenderMode.WorldSpace;
             buildHud.sortingOrder = 10;
             hudObject.AddComponent<TrackedDeviceGraphicRaycaster>();
-            hudObject.GetComponent<RectTransform>().sizeDelta = new Vector2(600f, 180f);
+            hudObject.GetComponent<RectTransform>().sizeDelta = new Vector2(440f, 150f);
             hudObject.transform.localScale = Vector3.one * 0.001f;
 
-            var panel = new GameObject("Panel").AddComponent<Image>();
-            panel.transform.SetParent(hudObject.transform, false);
-            panel.color = new Color(0.04f, 0.04f, 0.06f, 0.92f);
-            panel.raycastTarget = false;
-            SetFullScreen(panel.rectTransform);
+            // Ready count above the button, outlined so it reads over any background without a panel.
+            buildHudText = CreateHudLabel("Ready Status", hudObject.transform);
+            buildHudText.font = InstructionFont;
+            buildHudText.fontSize = 26;
+            buildHudText.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.8f);
+            SetFullScreen(buildHudText.rectTransform, new Vector2(0f, 0.62f), Vector2.one);
 
-            buildHudText = CreateHudLabel("Ready Status", panel.transform);
-            SetFullScreen(buildHudText.rectTransform, new Vector2(0.03f, 0.55f), new Vector2(0.97f, 0.97f));
-
+            // Same look as the menu buttons: deep red rounded button, white all-caps Josefin Sans label.
             var buttonImage = new GameObject("Confirm Building").AddComponent<Image>();
-            buttonImage.transform.SetParent(panel.transform, false);
-            buttonImage.color = new Color(0.15f, 0.5f, 0.3f);
-            SetFullScreen(buttonImage.rectTransform, new Vector2(0.12f, 0.08f), new Vector2(0.88f, 0.52f));
+            buttonImage.transform.SetParent(hudObject.transform, false);
+            buttonImage.sprite = buttonSprite;
+            buttonImage.type = Image.Type.Sliced;
+            buttonImage.color = new Color(0.42f, 0.11f, 0.08f);
+            SetFullScreen(buttonImage.rectTransform, Vector2.zero, new Vector2(1f, 0.58f));
             confirmButton = buttonImage.gameObject.AddComponent<Button>();
             confirmButton.targetGraphic = buttonImage;
             confirmButton.onClick.AddListener(ConfirmBuilding);
             confirmLabel = CreateHudLabel("Label", buttonImage.transform);
+            confirmLabel.font = InstructionFont;
+            confirmLabel.fontSize = 36;
             SetFullScreen(confirmLabel.rectTransform);
             UpdateBuildHud();
         }
@@ -272,9 +277,11 @@ namespace Projector.Gameplay
                 {
                     buildHud.worldCamera = camera;
                     buildHud.transform.SetParent(camera.transform, false);
-                    // Keep confirmation in the upper view, clear of the central item-placement area.
-                    buildHud.transform.localPosition = new Vector3(0f, 0.2f, 1f);
-                    buildHud.transform.localRotation = Quaternion.identity;
+                    // Pinned to the top middle of the view, clear of the central item-placement area,
+                    // and tilted down to face the eye so it reads square-on.
+                    var offset = new Vector3(0f, 0.4f, 1f);
+                    buildHud.transform.localPosition = offset;
+                    buildHud.transform.localRotation = Quaternion.LookRotation(offset);
                 }
             }
             buildHud.gameObject.SetActive(Phase.Value == GamePhase.Building && !isLocallyPaused
@@ -282,7 +289,7 @@ namespace Projector.Gameplay
             var ready = readyPlayers.Contains(NetworkManager.LocalClientId);
             buildHudText.text = !buildAvailable.Value ? "Waiting for players..."
                 : $"{readyPlayers.Count}/{builderCount.Value} players ready";
-            confirmLabel.text = ready ? "Confirmed - waiting for others" : "Done building";
+            confirmLabel.text = ready ? "CONFIRMED - WAITING" : "DONE BUILDING";
             confirmButton.interactable = buildAvailable.Value && !ready && !isLocallyPaused;
         }
 
