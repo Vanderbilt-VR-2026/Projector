@@ -10,7 +10,9 @@ namespace Projector.Gameplay
     // right of the right one), no background. Each line explains one control and the matching part of the
     // controller model pulses. Using the control fades that line out and stops the pulse.
     // Steps stay done for the rest of the app session, so coming back to the room doesn't repeat them.
-    // Shown only while building (locomotion is off and the left stick drives the runner during the race).
+    // Each step belongs to a game phase and shows only in that phase while not paused. The lobby (no game yet)
+    // counts as building. Building steps teach moving, turning and grabbing; the race step, shown from the
+    // countdown on, teaches that the left stick now drives the runner (locomotion is off during the race).
     public class ControlsTutorial : MonoBehaviour
     {
         enum Side { Left, Right }
@@ -21,6 +23,7 @@ namespace Projector.Gameplay
             public Side Side;
             public string[] PartNames;          // controller model parts to pulse, on this step's side
             public System.Func<bool> Done;
+            public GamePhase Phase = GamePhase.Building;
             public Text Label;
             public readonly List<Renderer> Parts = new List<Renderer>();
             public readonly List<Material> Originals = new List<Material>();
@@ -79,6 +82,13 @@ namespace Projector.Gameplay
             {
                 Text = "Squeeze grip: pick up", Side = Side.Right, PartNames = new[] { "Bumper" },
                 Done = () => grip.ReadValue<float>() > 0.5f
+            });
+            // Phase turns Racing when the countdown starts, so pushes during the countdown count.
+            steps.Add(new Step
+            {
+                Text = "Toggle (L) to move", Side = Side.Left, PartNames = new[] { "ThumbStick" },
+                Phase = GamePhase.Racing,
+                Done = () => leftStick.ReadValue<Vector2>().magnitude > 0.5f
             });
             steps.RemoveAll(step => completed.Contains(step.Text));
             if (steps.Count == 0)
@@ -139,30 +149,36 @@ namespace Projector.Gameplay
             return label;
         }
 
-        bool Visible
+        static bool Visible(Step step)
         {
-            get
-            {
-                var game = ProjectorGame.Current;
-                return game == null || (game.Phase.Value == GamePhase.Building && !game.IsLocallyPaused);
-            }
+            var game = ProjectorGame.Current;
+            if (game == null)
+                return step.Phase == GamePhase.Building;
+            return game.Phase.Value == step.Phase && !game.IsLocallyPaused;
         }
+
+        // The lobby has no game, so steps for other phases can never show there; they wait for the room's tutorial.
+        static bool CanShowHere(Step step) => ProjectorGame.Current != null || step.Phase == GamePhase.Building;
 
         void LateUpdate()
         {
             FindRig();
-            var visible = Visible && head != null && leftController != null && rightController != null;
-            canvasRoot.gameObject.SetActive(visible);
+            var rigFound = head != null && leftController != null && rightController != null;
+            canvasRoot.gameObject.SetActive(rigFound);
 
             var pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f);
             if (glowMaterial != null)
                 glowMaterial.SetColor(EmissionColorId, HighlightColor * Mathf.Lerp(0.6f, 2f, pulse));
             int leftLine = 0, rightLine = 0;
+            // Two steps can share a part (the left stick in building and racing), so every glow is cleared before
+            // any is applied; otherwise a step could take another step's glow as the part's original material.
+            highlightQueue.Clear();
             foreach (var step in steps)
             {
                 if (step.Finished)
                     continue;
 
+                var visible = rigFound && Visible(step);
                 if (visible && step.FadeStart < 0f && step.Done())
                 {
                     step.FadeStart = Time.time;
@@ -183,6 +199,7 @@ namespace Projector.Gameplay
                 }
                 step.Label.color = new Color(1f, 1f, 1f, alpha);
 
+                step.Label.canvas.gameObject.SetActive(visible);
                 if (!visible)
                 {
                     ClearHighlight(step);
@@ -193,12 +210,16 @@ namespace Projector.Gameplay
                 var line = step.Side == Side.Left ? leftLine++ : rightLine++;
                 Place(step.Label.canvas.transform, controller, step.Side, line);
                 if (step.FadeStart < 0f)
-                    Highlight(step, controller);
+                    highlightQueue.Add(step);
             }
+            foreach (var step in highlightQueue)
+                Highlight(step, step.Side == Side.Left ? leftController : rightController);
 
-            if (steps.TrueForAll(step => step.Finished))
+            if (steps.TrueForAll(step => step.Finished || !CanShowHere(step)))
                 Destroy(this);
         }
+
+        readonly List<Step> highlightQueue = new List<Step>();
 
         // Beside the controller as the player sees it, facing the head, lines stacked downward.
         void Place(Transform label, Transform controller, Side side, int line)
