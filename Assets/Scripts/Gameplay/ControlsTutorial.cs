@@ -190,7 +190,7 @@ namespace Projector.Gameplay
 
             var pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f);
             if (glowMaterial != null)
-                glowMaterial.SetColor(EmissionColorId, HighlightColor * Mathf.Lerp(1.5f, 4f, pulse));
+                glowMaterial.SetColor(EmissionColorId, HighlightColor * Mathf.Lerp(0.6f, 1.5f, pulse));
             int leftLine = 0, rightLine = 0;
             // Two steps can share a part (the left stick in building and racing), so every glow is cleared before
             // any is applied; otherwise a step could take another step's glow as the part's original material.
@@ -215,13 +215,13 @@ namespace Projector.Gameplay
                     if (alpha <= 0f)
                     {
                         step.Finished = true;
-                        step.Label.canvas.gameObject.SetActive(false);
+                        step.Label.transform.parent.gameObject.SetActive(false);
                         continue;
                     }
                 }
                 step.Label.color = new Color(1f, 1f, 1f, alpha);
 
-                step.Label.canvas.gameObject.SetActive(visible);
+                step.Label.transform.parent.gameObject.SetActive(visible);
                 if (!visible)
                 {
                     ClearHighlight(step);
@@ -230,7 +230,7 @@ namespace Projector.Gameplay
 
                 var controller = step.Side == Side.Left ? leftController : rightController;
                 var line = step.Side == Side.Left ? leftLine++ : rightLine++;
-                Place(step.Label.canvas.transform, controller, step.Side, line);
+                Place(step.Label.transform.parent, controller, step.Side, line);
                 if (step.FadeStart < 0f)
                     highlightQueue.Add(step);
             }
@@ -278,10 +278,12 @@ namespace Projector.Gameplay
                 foreach (var partRenderer in step.Parts)
                     step.Halos.Add(CreateHalo(partRenderer.name));
             foreach (var halo in step.Halos)
-                halo.canvas.gameObject.SetActive(true);
+                halo.transform.parent.gameObject.SetActive(true);
             step.Glowing = true;
         }
 
+        // Labels and halos are reached through their parent canvas object, never Graphic.canvas: that returns null
+        // while the canvas object is inactive, which is exactly when a hidden step needs to show it again.
         Image CreateHalo(string partName)
         {
             var canvasObject = new GameObject(partName + " Halo");
@@ -316,14 +318,14 @@ namespace Projector.Gameplay
                     continue;
                 var bounds = part.bounds;
                 var toPart = (bounds.center - camera.position).normalized;
-                var haloTransform = halo.canvas.transform;
+                var haloTransform = halo.transform.parent;
                 haloTransform.position = bounds.center + toPart * bounds.extents.magnitude;
                 haloTransform.rotation = Quaternion.LookRotation(toPart, camera.up);
-                // About four times the part's size, and never smaller than 5 cm across.
-                var size = Mathf.Max(0.05f, bounds.extents.magnitude * 8f) * Mathf.Lerp(0.85f, 1.15f, pulse);
+                // About twice the part's size (never under 4 cm), so neighbouring parts keep separate halos.
+                var size = Mathf.Max(0.04f, bounds.extents.magnitude * 4.5f) * Mathf.Lerp(0.85f, 1.15f, pulse);
                 haloTransform.localScale = Vector3.one * (size / 100f);
                 var color = HighlightColor;
-                color.a = Mathf.Lerp(0.55f, 0.95f, pulse);
+                color.a = Mathf.Lerp(0.45f, 0.85f, pulse);
                 halo.color = color;
             }
         }
@@ -360,7 +362,7 @@ namespace Projector.Gameplay
                     step.Parts[i].sharedMaterial = step.Originals[i];
             foreach (var halo in step.Halos)
                 if (halo != null)
-                    halo.canvas.gameObject.SetActive(false);
+                    halo.transform.parent.gameObject.SetActive(false);
             step.Glowing = false;
         }
 
