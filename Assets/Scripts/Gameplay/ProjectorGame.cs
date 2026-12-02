@@ -249,7 +249,7 @@ namespace Projector.Gameplay
             label.horizontalOverflow = HorizontalWrapMode.Overflow;
             label.verticalOverflow = VerticalWrapMode.Overflow;
             label.raycastTarget = false;
-            label.text = "X to jump\nToggle (L) to move";
+            label.text = "A to jump\nToggle (L) to move";
             SetFullScreen(label.rectTransform);
             raceInstructions.SetActive(false);
         }

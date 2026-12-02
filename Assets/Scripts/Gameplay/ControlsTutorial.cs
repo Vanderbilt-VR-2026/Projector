@@ -12,7 +12,7 @@ namespace Projector.Gameplay
     // Steps stay done for the rest of the app session, so coming back to the room doesn't repeat them.
     // Each step belongs to a game phase and shows only in that phase while not paused. The lobby (no game yet)
     // counts as building. Building steps teach moving, turning and grabbing; the race step, shown from the
-    // countdown on, teaches that the left stick now drives the runner (locomotion is off during the race).
+    // countdown on, teaches that the left stick now drives the runner and A jumps (locomotion is off during the race).
     // The lobby also teaches the trigger, which presses the menu buttons there.
     // A highlighted part glows twice over: it turns emissive yellow, and a soft halo blooms around it (a UI image
     // behind the part, so no post-processing bloom is needed on Quest).
@@ -58,7 +58,7 @@ namespace Projector.Gameplay
         static readonly HashSet<string> completed = new HashSet<string>();
 
         readonly List<Step> steps = new List<Step>();
-        InputAction leftStick, rightStick, grip, trigger;
+        InputAction leftStick, rightStick, grip, trigger, jump;
         Transform leftController, rightController;
         Camera head;
         Transform canvasRoot;
@@ -74,7 +74,9 @@ namespace Projector.Gameplay
             trigger = new InputAction("Tutorial Press", InputActionType.Value);
             trigger.AddBinding("<XRController>{LeftHand}/{Trigger}");
             trigger.AddBinding("<XRController>{RightHand}/{Trigger}");
+            jump = new InputAction("Tutorial Jump", InputActionType.Button, "<XRController>{RightHand}/{PrimaryButton}");
             leftStick.Enable();
+            jump.Enable();
             rightStick.Enable();
             grip.Enable();
             trigger.Enable();
@@ -107,6 +109,12 @@ namespace Projector.Gameplay
                 Phase = GamePhase.Racing,
                 Done = () => leftStick.ReadValue<Vector2>().magnitude > 0.5f
             });
+            steps.Add(new Step
+            {
+                Text = "A to jump", Side = Side.Right, PartNames = new[] { "Button_A" },
+                Phase = GamePhase.Racing,
+                Done = () => jump.IsPressed()
+            });
             steps.RemoveAll(step => completed.Contains(step.Text));
             if (steps.Count == 0)
                 Destroy(this);
@@ -126,6 +134,7 @@ namespace Projector.Gameplay
             rightStick?.Dispose();
             grip?.Dispose();
             trigger?.Dispose();
+            jump?.Dispose();
             foreach (var step in steps)
                 ClearHighlight(step);
             if (canvasRoot != null)
