@@ -111,7 +111,9 @@ namespace Projector.Gameplay
             CreatePauseOverlay();
             CreateBuildHud();
             CreateRaceInstructions();
-            new GameObject("Controls Tutorial").AddComponent<ControlsTutorial>().transform.SetParent(transform, false);
+            var tutorial = new GameObject("Controls Tutorial").AddComponent<ControlsTutorial>();
+            tutorial.transform.SetParent(transform, false);
+            tutorial.font = InstructionFont;
             Apply(Phase.Value);
         }
 
@@ -219,6 +221,10 @@ namespace Projector.Gameplay
             overlayObject.SetActive(false);
         }
 
+        // The font of the rope's instructions (Josefin Sans), so all how-to text reads the same.
+        Font InstructionFont => hudText != null && hudText.font != null ? hudText.font
+            : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
         // How to play, in the upper-left corner of the projected 2D game, drawn in the same ink as the countdown.
         void CreateRaceInstructions()
         {
@@ -234,8 +240,9 @@ namespace Projector.Gameplay
 
             var label = new GameObject("Text").AddComponent<Text>();
             label.transform.SetParent(raceInstructions.transform, false);
-            label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            label.fontSize = 70;
+            label.font = InstructionFont;
+            label.fontSize = 90;
+            label.fontStyle = FontStyle.Bold;
             label.lineSpacing = 1.1f;
             label.color = new Color(0.12f, 0.11f, 0.1f);
             label.alignment = TextAnchor.UpperLeft;

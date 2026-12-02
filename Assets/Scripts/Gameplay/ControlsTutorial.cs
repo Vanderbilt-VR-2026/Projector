@@ -19,10 +19,12 @@ namespace Projector.Gameplay
         {
             public string Text;
             public Side Side;
-            public string[] Parts;          // controller model parts to pulse, on this step's side
+            public string[] PartNames;          // controller model parts to pulse, on this step's side
             public System.Func<bool> Done;
             public Text Label;
-            public readonly List<Renderer> Highlighted = new List<Renderer>();
+            public readonly List<Renderer> Parts = new List<Renderer>();
+            public readonly List<Material> Originals = new List<Material>();
+            public bool Glowing;
             public float FadeStart = -1f;
             public bool Finished;
         }
@@ -33,6 +35,14 @@ namespace Projector.Gameplay
         const float CanvasScale = 0.0005f;  // 1 canvas px = 0.5 mm
         static readonly Color HighlightColor = new Color(1f, 0.8f, 0.2f);
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+
+        // One shared emissive copy of the controller's own material, swapped onto highlighted parts so they glow
+        // even in the dim room. The pulse animates this one material, so it costs nothing per part.
+        static Material glowMaterial;
+
+        [Tooltip("Font for the labels; ProjectorGame passes the room's instruction font. Built-in font if unset.")]
+        public Font font;
 
         // Per app session: a finished step never comes back.
         static readonly HashSet<string> completed = new HashSet<string>();
@@ -42,13 +52,10 @@ namespace Projector.Gameplay
         Transform leftController, rightController;
         Camera head;
         Transform canvasRoot;
-        MaterialPropertyBlock block;
         float nextSearch;
 
         void Awake()
         {
-            block = new MaterialPropertyBlock();
-
             leftStick = new InputAction("Tutorial Move", InputActionType.Value, "<XRController>{LeftHand}/{Primary2DAxis}");
             rightStick = new InputAction("Tutorial Turn", InputActionType.Value, "<XRController>{RightHand}/{Primary2DAxis}");
             grip = new InputAction("Tutorial Grab", InputActionType.Value);
@@ -60,26 +67,27 @@ namespace Projector.Gameplay
 
             steps.Add(new Step
             {
-                Text = "Left thumbstick: move", Side = Side.Left, Parts = new[] { "ThumbStick" },
+                Text = "Left thumbstick: move", Side = Side.Left, PartNames = new[] { "ThumbStick" },
                 Done = () => leftStick.ReadValue<Vector2>().magnitude > 0.5f
             });
             steps.Add(new Step
             {
-                Text = "Right thumbstick: turn", Side = Side.Right, Parts = new[] { "ThumbStick" },
+                Text = "Right thumbstick: turn", Side = Side.Right, PartNames = new[] { "ThumbStick" },
                 Done = () => Mathf.Abs(rightStick.ReadValue<Vector2>().x) > 0.5f
             });
             steps.Add(new Step
             {
-                Text = "Squeeze grip: pick up", Side = Side.Right, Parts = new[] { "Bumper" },
+                Text = "Squeeze grip: pick up", Side = Side.Right, PartNames = new[] { "Bumper" },
                 Done = () => grip.ReadValue<float>() > 0.5f
             });
             steps.RemoveAll(step => completed.Contains(step.Text));
             if (steps.Count == 0)
-            {
                 Destroy(this);
-                return;
-            }
+        }
 
+        // In Start, not Awake, so the creator can set the font first.
+        void Start()
+        {
             canvasRoot = new GameObject("Controls Tutorial").transform;
             foreach (var step in steps)
                 step.Label = CreateLabel(step);
@@ -110,8 +118,8 @@ namespace Projector.Gameplay
 
             var label = new GameObject("Text").AddComponent<Text>();
             label.transform.SetParent(canvasObject.transform, false);
-            label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            label.fontSize = 40;
+            label.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.fontSize = 44;
             label.fontStyle = FontStyle.Bold;
             label.color = Color.white;
             label.alignment = step.Side == Side.Left ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
@@ -147,6 +155,8 @@ namespace Projector.Gameplay
             canvasRoot.gameObject.SetActive(visible);
 
             var pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f);
+            if (glowMaterial != null)
+                glowMaterial.SetColor(EmissionColorId, HighlightColor * Mathf.Lerp(0.6f, 2f, pulse));
             int leftLine = 0, rightLine = 0;
             foreach (var step in steps)
             {
@@ -183,7 +193,7 @@ namespace Projector.Gameplay
                 var line = step.Side == Side.Left ? leftLine++ : rightLine++;
                 Place(step.Label.canvas.transform, controller, step.Side, line);
                 if (step.FadeStart < 0f)
-                    Highlight(step, controller, pulse);
+                    Highlight(step, controller);
             }
 
             if (steps.TrueForAll(step => step.Finished))
@@ -199,29 +209,49 @@ namespace Projector.Gameplay
             label.rotation = Quaternion.LookRotation(label.position - camera.position, camera.up);
         }
 
-        void Highlight(Step step, Transform controller, float pulse)
+        void Highlight(Step step, Transform controller)
         {
-            if (step.Highlighted.Count == 0)
+            if (step.Glowing)
+                return;
+            if (step.Parts.Count == 0)
                 foreach (var part in controller.GetComponentsInChildren<Transform>(true))
-                    if (System.Array.IndexOf(step.Parts, part.name) >= 0 && part.TryGetComponent<Renderer>(out var partRenderer))
-                        step.Highlighted.Add(partRenderer);
+                    if (System.Array.IndexOf(step.PartNames, part.name) >= 0
+                        && part.TryGetComponent<Renderer>(out var partRenderer))
+                    {
+                        step.Parts.Add(partRenderer);
+                        step.Originals.Add(partRenderer.sharedMaterial);
+                    }
+            if (step.Parts.Count == 0)
+                return;
 
-            foreach (var partRenderer in step.Highlighted)
-            {
-                if (partRenderer == null)
-                    continue;
-                var material = partRenderer.sharedMaterial;
-                var original = material != null && material.HasProperty(BaseColorId) ? material.GetColor(BaseColorId) : Color.grey;
-                block.SetColor(BaseColorId, Color.Lerp(original, HighlightColor, 0.35f + 0.65f * pulse));
-                partRenderer.SetPropertyBlock(block);
-            }
+            var glow = GlowMaterial(step.Originals[0]);
+            foreach (var partRenderer in step.Parts)
+                if (partRenderer != null)
+                    partRenderer.sharedMaterial = glow;
+            step.Glowing = true;
         }
 
         static void ClearHighlight(Step step)
         {
-            foreach (var partRenderer in step.Highlighted)
-                if (partRenderer != null)
-                    partRenderer.SetPropertyBlock(null);
+            if (!step.Glowing)
+                return;
+            for (var i = 0; i < step.Parts.Count; i++)
+                if (step.Parts[i] != null)
+                    step.Parts[i].sharedMaterial = step.Originals[i];
+            step.Glowing = false;
+        }
+
+        static Material GlowMaterial(Material template)
+        {
+            if (glowMaterial != null)
+                return glowMaterial;
+            glowMaterial = template != null ? new Material(template) : new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            glowMaterial.name = "Controls Tutorial Glow";
+            glowMaterial.SetColor(BaseColorId, HighlightColor);
+            glowMaterial.EnableKeyword("_EMISSION");
+            glowMaterial.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            glowMaterial.SetColor(EmissionColorId, HighlightColor);
+            return glowMaterial;
         }
 
         // The rig belongs to the scene; look it up lazily (and again if it was replaced) a few times a second.
