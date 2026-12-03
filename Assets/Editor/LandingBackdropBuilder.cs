@@ -61,7 +61,9 @@ namespace Projector.Editor
             popcorn.enableInstancing = true;
             CreatePopcornMachine(root.transform, wood, trim, gold, popcorn);
             CreateFloorPopcorn(root.transform, popcorn);
-            CreateFramedPoster(root.transform, counterTop, gold, red);
+            // On the left wall, facing into the room.
+            CreateFramedPoster(root.transform, counterTop, gold, red).transform.SetPositionAndRotation(
+                new Vector3(RoomCenter.x - RoomSize.x / 2f + 0.12f, 1.9f, 0.6f), Quaternion.LookRotation(Vector3.left));
             CreatePlaySpot(root.transform);
             return root;
         }
@@ -286,10 +288,10 @@ namespace Projector.Editor
 
         private static float Rand(System.Random random, float min, float max) => min + (float)random.NextDouble() * (max - min);
 
-        // On the left wall: a framed black-and-white poster, "PROJECTOR" across the top over "NOW IN THEATERS", with
-        // the runners hopping along a shadow ground from the start line to the finish flag and reappearing back at
-        // the start.
-        private static void CreateFramedPoster(Transform parent, Material frame, Material gold, Material velvet)
+        // A framed black-and-white poster, "PROJECTOR" across the top over "NOW IN THEATERS", with the runners hopping
+        // along a shadow ground from the start line to the finish flag and reappearing back at the start. Its local
+        // -z faces the viewer; the caller places it (the lobby wall, the theater's street front).
+        internal static GameObject CreateFramedPoster(Transform parent, Material frame, Material gold, Material velvet)
         {
             Material paper = CreateUnlitMaterial(Folder, "PosterPaper", new Color(0.8f, 0.8f, 0.78f));
             Material ink = CreateUnlitMaterial(Folder, "PosterInk", new Color(0.12f, 0.12f, 0.12f));
@@ -297,8 +299,6 @@ namespace Projector.Editor
             var poster = new GameObject("Framed Poster");
             Undo.RegisterCreatedObjectUndo(poster, "Create Framed Poster");
             poster.transform.SetParent(parent);
-            // Facing into the room: local +x runs toward the front of the room, local -z toward the viewer.
-            poster.transform.SetPositionAndRotation(new Vector3(RoomCenter.x - RoomSize.x / 2f + 0.12f, 1.9f, 0.6f), Quaternion.LookRotation(Vector3.left));
 
             const float width = 1.5f, height = 1.05f;
             CreateCube("Paper", poster.transform, Vector3.zero, new Vector3(width, height, 0.01f), paper, false);
@@ -338,6 +338,7 @@ namespace Projector.Editor
                 SetFloat(loop, "finishX", finishX);
                 SetFloat(loop, "speed", speeds[i]);
             }
+            return poster;
         }
 
         // A gilded picture frame around a width x height picture: a red velvet mat, a thin gold lip, a deep dark

@@ -2,15 +2,11 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Reflection;
 using Projector.Gameplay;
 using Projector.Networking;
 using Unity.Netcode;
 using UnityEngine;
-using UnityEngine.Rendering.Universal;
-using UnityEngine.UI;
 using Item = global::ProjectorGame.Items.ItemMock;
 using Game = Projector.Gameplay.ProjectorGame;
 
@@ -26,9 +22,6 @@ namespace Projector.Demo
     // however slowly frames render; each frame is saved as a JPEG for ffmpeg.
     public class GameplayDemoDirector : MonoBehaviour
     {
-        const int Fps = 30;
-        const int Width = 1920;
-        const int Height = 1080;
         static readonly string[] Names = { "Ava", "Ben", "Cleo", "Dev" };
 
         public string OutputFolder;
@@ -61,24 +54,19 @@ namespace Projector.Demo
 
         ProjectionCapture capture;
         RaceManager race;
-        Camera shotCamera;
-        RenderTexture frame;
-        Texture2D readback;
-        int frameIndex;
-        bool rolling;
-        readonly List<Puppet> puppets = new List<Puppet>();
-        readonly List<Camera> stageCameras = new List<Camera>();
-
-        // Shot: where the camera is and what it looks at, eased from the previous one.
-        Vector3 shotFrom, shotTo, shotLookFrom, shotLookTo;
-        float shotFov = 55f, shotFovFrom = 55f, shotStart, shotSeconds = 1f;
+        DemoFilm film;
+        readonly List<DemoPuppet> puppets = new List<DemoPuppet>();
 
         void Start()
         {
-            Time.captureFramerate = Fps;
-            Application.runInBackground = true;
+            film = gameObject.AddComponent<DemoFilm>();
+            film.OutputFolder = OutputFolder;
             StartCoroutine(Run());
         }
+
+        void Cut(Vector3 position, Vector3 lookAt, float fov) => film.Cut(position, lookAt, fov);
+
+        void Move(Vector3 position, Vector3 lookAt, float fov, float seconds) => film.Move(position, lookAt, fov, seconds);
 
         IEnumerator Run()
         {
@@ -93,7 +81,7 @@ namespace Projector.Demo
             capture = FindFirstObjectByType<ProjectionCapture>();
             KeepPlaying();
             HideTutorials();
-            SetupCamera();
+            film.Setup();
 
             // The round's random items make way for the course's props, laid out on the table as usual.
             foreach (var item in FindObjectsByType<Item>(FindObjectsSortMode.None))
@@ -102,7 +90,7 @@ namespace Projector.Demo
             yield return null;
 
             for (var slot = 0; slot < Names.Length; slot++)
-                puppets.Add(new Puppet(slot, Names[slot], StandingSpot(slot)));
+                puppets.Add(new DemoPuppet(slot, Names[slot], StandingSpot(slot)));
 
             var props = new List<(Placement placement, NetworkProp prop, Pose target)>();
             var perSlot = new int[Names.Length];
@@ -261,16 +249,16 @@ namespace Projector.Demo
 
         // A bot walks to the table, picks the prop up, carries it to its spot in the beam, holds it steady until it
         // locks (the prop warms to yellow on the way), and lets go.
-        IEnumerator Carry(Puppet puppet, NetworkProp prop, Pose target)
+        IEnumerator Carry(DemoPuppet puppet, NetworkProp prop, Pose target)
         {
             puppet.Busy = true;
             var start = new Pose(prop.transform.position, prop.transform.rotation);
-            yield return puppet.WalkTo(StandingSpot(puppet.Slot), start.position, this);
+            yield return puppet.WalkTo(StandingSpot(puppet.Slot), start.position);
             yield return puppet.Reach(start.position, 0.5f);
             prop.HasBeenInteractedWith.Value = true;
 
             var reachFrom = target.position + (Flat(StandingSpot(puppet.Slot) - target.position).normalized * 0.55f);
-            var walk = StartCoroutine(puppet.WalkTo(reachFrom, target.position, this, 1.1f));
+            var walk = StartCoroutine(puppet.WalkTo(reachFrom, target.position, 1.1f));
             var seconds = 0f;
             var duration = 1.6f;
             while (seconds < duration)
@@ -352,240 +340,7 @@ namespace Projector.Demo
             if (Game.Current != null && Game.Current.IsSpawned && Game.Current.IsLocallyPaused)
                 KeepPlaying();
             foreach (var puppet in puppets)
-                puppet.Update(Time.deltaTime);
-        }
-
-        // ---------------------------------------------------------------- camera
-
-        void SetupCamera()
-        {
-            var main = Camera.main;
-            shotCamera = new GameObject("Demo Camera").AddComponent<Camera>();
-            if (main != null)
-            {
-                shotCamera.cullingMask = main.cullingMask;
-                shotCamera.clearFlags = main.clearFlags;
-                shotCamera.backgroundColor = main.backgroundColor;
-            }
-            shotCamera.nearClipPlane = 0.05f;
-            shotCamera.farClipPlane = 100f;
-            var data = shotCamera.GetUniversalAdditionalCameraData();
-            data.renderPostProcessing = true;
-            data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
-
-            frame = new RenderTexture(new RenderTextureDescriptor(Width, Height, RenderTextureFormat.ARGB32, 24) { sRGB = true, msaaSamples = 4 });
-            frame.Create();
-            shotCamera.targetTexture = frame;
-            shotCamera.enabled = false;
-            readback = new Texture2D(Width, Height, TextureFormat.RGB24, false);
-
-            foreach (var camera in FindObjectsByType<Camera>(FindObjectsSortMode.None))
-                if (camera != shotCamera && camera.targetTexture != null)
-                    stageCameras.Add(camera);
-        }
-
-        void Cut(Vector3 position, Vector3 lookAt, float fov)
-        {
-            rolling = true;
-            shotFrom = shotTo = position;
-            shotLookFrom = shotLookTo = lookAt;
-            shotFovFrom = shotFov = fov;
-            shotStart = Time.time;
-            shotSeconds = 0.01f;
-        }
-
-        void Move(Vector3 position, Vector3 lookAt, float fov, float seconds)
-        {
-            var t = ShotT();
-            shotFrom = Vector3.Lerp(shotFrom, shotTo, t);
-            shotLookFrom = Vector3.Lerp(shotLookFrom, shotLookTo, t);
-            shotFovFrom = Mathf.Lerp(shotFovFrom, shotFov, t);
-            shotTo = position;
-            shotLookTo = lookAt;
-            shotFov = fov;
-            shotStart = Time.time;
-            shotSeconds = seconds;
-        }
-
-        float ShotT() => Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Time.time - shotStart) / shotSeconds));
-
-        void LateUpdate()
-        {
-            if (shotCamera == null || !rolling)
-                return;
-
-            var t = ShotT();
-            var position = Vector3.Lerp(shotFrom, shotTo, t);
-            // A slight handheld drift so the shot feels alive.
-            position += new Vector3(Mathf.Sin(Time.time * 0.7f), Mathf.Sin(Time.time * 0.53f), Mathf.Cos(Time.time * 0.61f)) * 0.03f;
-            shotCamera.transform.position = position;
-            shotCamera.transform.rotation = Quaternion.LookRotation(Vector3.Lerp(shotLookFrom, shotLookTo, t) - position);
-            shotCamera.fieldOfView = Mathf.Lerp(shotFovFrom, shotFov, t);
-
-            foreach (var camera in stageCameras)
-                if (camera != null && camera.isActiveAndEnabled)
-                    camera.Render();
-            shotCamera.Render();
-
-            var previous = RenderTexture.active;
-            RenderTexture.active = frame;
-            readback.ReadPixels(new Rect(0, 0, Width, Height), 0, 0, false);
-            readback.Apply(false);
-            RenderTexture.active = previous;
-            File.WriteAllBytes(Path.Combine(OutputFolder, $"frame_{frameIndex++:00000}.jpg"), readback.EncodeToJPG(92));
-        }
-
-        void OnDestroy()
-        {
-            Time.captureFramerate = 0;
-            if (frame != null)
-                frame.Release();
-        }
-
-        // ---------------------------------------------------------------- bot avatars
-
-        // A player's avatar without a headset behind it: the same model, posed by the demo.
-        class Puppet
-        {
-            static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-
-            public readonly int Slot;
-            public bool Busy;
-            readonly Transform head, body, leftHand, rightHand, label;
-            Vector3 standing;
-            Vector3 lookAt;
-            Vector3 handTarget;
-            Vector3 hand;
-            bool raised;
-            float bob;
-
-            public Vector3 RestHand => standing + Vector3.up * 0.95f + Forward * 0.25f + Right * 0.2f;
-            Vector3 Forward => Flat(lookAt - standing).sqrMagnitude > 0.001f ? Flat(lookAt - standing).normalized : Vector3.forward;
-            Vector3 Right => Vector3.Cross(Vector3.up, Forward);
-
-            public Puppet(int slot, string name, Vector3 spot)
-            {
-                Slot = slot;
-                var prefab = Resources.Load<GameObject>("NetworkPrefabs/Player Avatar");
-                var root = Instantiate(prefab);
-                root.SetActive(false);
-                root.name = "Demo Player " + name;
-
-                var identity = root.GetComponent<PlayerIdentity>();
-                var tinted = (Renderer[])typeof(PlayerIdentity).GetField("tinted", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(identity);
-                var nameText = (Text)typeof(PlayerIdentity).GetField("nameLabel", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(identity);
-                foreach (var behaviour in root.GetComponentsInChildren<NetworkBehaviour>(true))
-                    DestroyImmediate(behaviour);
-                foreach (var networkObject in root.GetComponentsInChildren<NetworkObject>(true))
-                    DestroyImmediate(networkObject);
-
-                var block = new MaterialPropertyBlock();
-                block.SetColor(BaseColorId, PlayerColors.Get(slot));
-                foreach (var target in tinted)
-                    if (target != null)
-                        target.SetPropertyBlock(block);
-                if (nameText != null)
-                {
-                    nameText.text = name;
-                    nameText.color = PlayerColors.Get(slot);
-                }
-
-                head = Find(root.transform, "Head");
-                body = Find(root.transform, "Body");
-                leftHand = Find(root.transform, "Left Hand");
-                rightHand = Find(root.transform, "Right Hand");
-                label = Find(root.transform, "Name Label");
-                root.SetActive(true);
-
-                standing = spot;
-                lookAt = new Vector3(spot.x, 1.2f, spot.z + 1f);
-                hand = handTarget = RestHand;
-                bob = slot * 1.7f;
-            }
-
-            static Transform Find(Transform root, string name)
-                => root.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == name);
-
-            public void StandAt(Vector3 spot, Vector3 look)
-            {
-                standing = spot;
-                lookAt = look;
-                hand = handTarget = RestHand;
-            }
-
-            public void Raise(bool up) => raised = up;
-
-            public void HoldAt(Vector3 point)
-            {
-                handTarget = point + Flat(standing - point).normalized * 0.06f;
-                hand = handTarget;
-                lookAt = point;
-            }
-
-            public IEnumerator Reach(Vector3 point, float seconds)
-            {
-                var from = hand;
-                lookAt = point;
-                for (var t = 0f; t < seconds; t += Time.deltaTime)
-                {
-                    hand = handTarget = Vector3.Lerp(from, point, Mathf.SmoothStep(0f, 1f, t / seconds));
-                    yield return null;
-                }
-                hand = handTarget = point;
-            }
-
-            public IEnumerator WalkTo(Vector3 spot, Vector3 look, MonoBehaviour host, float speed = 1.3f)
-            {
-                spot.y = 0f;
-                lookAt = look;
-                while (Vector3.Distance(standing, spot) > 0.02f)
-                {
-                    standing = Vector3.MoveTowards(standing, spot, speed * Time.deltaTime);
-                    yield return null;
-                }
-            }
-
-            public void Update(float deltaTime)
-            {
-                if (head == null)
-                    return;
-                bob += deltaTime;
-                var eyes = standing + Vector3.up * (1.62f + Mathf.Sin(bob * 1.3f) * 0.01f);
-                var look = lookAt - eyes;
-                head.SetPositionAndRotation(eyes, Quaternion.LookRotation(look.sqrMagnitude > 0.001f ? look : Forward));
-
-                var yaw = Quaternion.LookRotation(Forward);
-                if (body != null)
-                    body.SetPositionAndRotation(eyes + Vector3.down * 0.2f + yaw * Vector3.back * 0.07f, yaw);
-
-                var restLeft = standing + Vector3.up * 0.95f + Forward * 0.25f - Right * 0.2f;
-                var leftTarget = raised ? eyes + Forward * 0.45f - Right * 0.15f + Vector3.down * 0.15f : restLeft;
-                if (leftHand != null)
-                    leftHand.SetPositionAndRotation(Vector3.Lerp(leftHand.position, leftTarget, 1f - Mathf.Exp(-12f * deltaTime)), yaw);
-                if (rightHand != null)
-                {
-                    var target = raised ? eyes + Forward * 0.5f + Right * 0.15f : (Busy ? hand : RestHand);
-                    rightHand.SetPositionAndRotation(Busy ? target : Vector3.Lerp(rightHand.position, target, 1f - Mathf.Exp(-12f * deltaTime)), yaw);
-                }
-                if (label != null)
-                {
-                    label.position = eyes + Vector3.up * 0.28f;
-                    var viewer = FindViewer();
-                    if (viewer != null)
-                        label.rotation = Quaternion.LookRotation(label.position - viewer.position);
-                }
-            }
-
-            static Transform viewer;
-            static Transform FindViewer()
-            {
-                if (viewer == null)
-                {
-                    var camera = GameObject.Find("Demo Camera");
-                    viewer = camera != null ? camera.transform : null;
-                }
-                return viewer;
-            }
+                puppet.Update(Time.deltaTime, film != null && film.Camera != null ? film.Camera.transform : null);
         }
 
         // ---------------------------------------------------------------- bot runners

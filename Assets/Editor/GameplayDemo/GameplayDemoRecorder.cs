@@ -7,17 +7,21 @@ using Projector.Demo;
 
 namespace Projector.EditorTools.Demo
 {
-    // Records a scripted gameplay demo (bot players building and racing) in the editor, frame by frame, to
-    // Builds/Demo/frames. Projector > Record Gameplay Demo, or from a shell:
-    //   Unity -batchmode -projectPath . -executeMethod Projector.EditorTools.Demo.GameplayDemoRecorder.RecordFromCommandLine
-    // Nothing here ships: the director is compiled into the editor only, and only starts when this asks for it.
+    // Records the scripted videos for the pitch in the editor, frame by frame:
+    //   Projector > Record Gameplay Demo   bot players building and racing in the theater   -> Builds/Demo/frames
+    //   Projector > Record Exterior Intro  Graham's welcome outside the picture house       -> Builds/Demo/exterior
+    // From a shell:
+    //   Unity -batchmode -projectPath . -executeMethod Projector.EditorTools.Demo.GameplayDemoRecorder.RecordFromCommandLine [-demoMode exterior] [-demoOutput <folder>]
+    // Nothing here ships: the directors are compiled into the editor only, and only start when this asks for them.
     [InitializeOnLoad]
     public static class GameplayDemoRecorder
     {
         const string ActiveKey = "Projector.GameplayDemo.Active";
         const string OutputKey = "Projector.GameplayDemo.Output";
         const string ExitKey = "Projector.GameplayDemo.ExitWhenDone";
-        const string ScenePath = "Assets/Scenes/ProjectorRoom.unity";
+        const string ModeKey = "Projector.GameplayDemo.Mode";
+        const string GameplayScene = "Assets/Scenes/ProjectorRoom.unity";
+        const string Exterior = "exterior";
 
         static GameplayDemoRecorder()
         {
@@ -25,28 +29,40 @@ namespace Projector.EditorTools.Demo
         }
 
         [MenuItem("Projector/Record Gameplay Demo")]
-        public static void RecordFromMenu() => Begin(DefaultOutput(), exitWhenDone: false);
+        public static void RecordFromMenu() => Begin("gameplay", DefaultOutput("gameplay"), exitWhenDone: false);
+
+        [MenuItem("Projector/Record Exterior Intro")]
+        public static void RecordExteriorFromMenu() => Begin(Exterior, DefaultOutput(Exterior), exitWhenDone: false);
 
         public static void RecordFromCommandLine()
         {
             var args = Environment.GetCommandLineArgs();
-            var output = DefaultOutput();
+            var mode = "gameplay";
+            string output = null;
             for (var i = 0; i < args.Length - 1; i++)
+            {
                 if (args[i] == "-demoOutput")
                     output = args[i + 1];
-            Begin(output, exitWhenDone: true);
+                if (args[i] == "-demoMode")
+                    mode = args[i + 1];
+            }
+            Begin(mode, output ?? DefaultOutput(mode), exitWhenDone: true);
         }
 
-        static string DefaultOutput() => Path.GetFullPath("Builds/Demo/frames");
+        static string DefaultOutput(string mode) => Path.GetFullPath(mode == Exterior ? "Builds/Demo/exterior" : "Builds/Demo/frames");
 
-        static void Begin(string output, bool exitWhenDone)
+        static void Begin(string mode, string output, bool exitWhenDone)
         {
             if (Directory.Exists(output))
                 Directory.Delete(output, true);
             Directory.CreateDirectory(output);
-            EditorSceneManager.OpenScene(ScenePath);
+            if (mode == Exterior)
+                Projector.Editor.TheaterExteriorBuilder.BuildScene(); // builds, saves and opens the scene
+            else
+                EditorSceneManager.OpenScene(GameplayScene);
             SessionState.SetBool(ActiveKey, true);
             SessionState.SetString(OutputKey, output);
+            SessionState.SetString(ModeKey, mode);
             SessionState.SetBool(ExitKey, exitWhenDone);
             EditorApplication.EnterPlaymode();
         }
@@ -56,16 +72,27 @@ namespace Projector.EditorTools.Demo
             if (!SessionState.GetBool(ActiveKey, false))
                 return;
 
+            var mode = SessionState.GetString(ModeKey, "gameplay");
+            var output = SessionState.GetString(OutputKey, DefaultOutput(mode));
             if (change == PlayModeStateChange.EnteredPlayMode)
             {
-                var director = new GameObject("Gameplay Demo").AddComponent<GameplayDemoDirector>();
-                director.OutputFolder = SessionState.GetString(OutputKey, DefaultOutput());
-                director.Finished += () => EditorApplication.ExitPlaymode();
+                if (mode == Exterior)
+                {
+                    var director = new GameObject("Exterior Intro").AddComponent<ExteriorIntroDirector>();
+                    director.OutputFolder = output;
+                    director.Finished += () => EditorApplication.ExitPlaymode();
+                }
+                else
+                {
+                    var director = new GameObject("Gameplay Demo").AddComponent<GameplayDemoDirector>();
+                    director.OutputFolder = output;
+                    director.Finished += () => EditorApplication.ExitPlaymode();
+                }
             }
             else if (change == PlayModeStateChange.EnteredEditMode)
             {
                 SessionState.SetBool(ActiveKey, false);
-                Debug.Log("Gameplay demo frames written to " + SessionState.GetString(OutputKey, DefaultOutput()));
+                Debug.Log("Demo frames written to " + output);
                 if (SessionState.GetBool(ExitKey, false))
                     EditorApplication.Exit(0);
             }
