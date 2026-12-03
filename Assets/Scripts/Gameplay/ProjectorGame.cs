@@ -218,6 +218,10 @@ namespace Projector.Gameplay
             overlayObject.SetActive(false);
         }
 
+        // The font of the rope's instructions (Josefin Sans), so all how-to text reads the same.
+        Font InstructionFont => hudText != null && hudText.font != null ? hudText.font
+            : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
         // A local, head-relative XR canvas: no collider, prop, or networked scene object is needed.
         void CreateBuildHud()
         {
