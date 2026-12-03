@@ -22,6 +22,19 @@ namespace Projector.Demo
 
         public Camera Camera { get; private set; }
 
+        // Split screen: while any panels exist, each panel's camera draws into its own part of the frame (in place of
+        // the main camera), over Gutter. Dim darkens a panel; Highlight draws a border around it.
+        public class Panel
+        {
+            public Camera Camera;
+            public Rect Viewport; // 0..1, origin bottom-left
+            [Range(0f, 1f)] public float Dim;
+            public Color Highlight; // alpha 0 = no border
+        }
+        public readonly List<Panel> Panels = new List<Panel>();
+        public Color Gutter = new Color(0.04f, 0.04f, 0.06f);
+        const int Border = 8;
+
         RenderTexture frame;
         Texture2D readback;
         int frameIndex;
@@ -71,6 +84,21 @@ namespace Projector.Demo
                     offscreenCameras.Add(camera);
         }
 
+        // A camera for one part of a split-screen frame. Recording starts with the first panel.
+        public Panel AddPanel(Rect viewport, Vector3 position, Vector3 lookAt, float fov)
+        {
+            var camera = Instantiate(Camera.gameObject).GetComponent<Camera>();
+            camera.name = "Demo Panel Camera";
+            camera.transform.SetPositionAndRotation(position, Quaternion.LookRotation(lookAt - position));
+            camera.fieldOfView = fov;
+            camera.rect = viewport;
+            camera.enabled = false;
+            var panel = new Panel { Camera = camera, Viewport = viewport };
+            Panels.Add(panel);
+            rolling = true;
+            return panel;
+        }
+
         // Jump straight to a shot. The first cut starts the recording.
         public void Cut(Vector3 position, Vector3 lookAt, float fov)
         {
@@ -103,32 +131,78 @@ namespace Projector.Demo
             if (Camera == null || !rolling)
                 return;
 
+            foreach (var camera in offscreenCameras)
+                if (camera != null && camera.isActiveAndEnabled)
+                    camera.Render();
+
+            if (Panels.Count > 0)
+            {
+                var active = RenderTexture.active;
+                RenderTexture.active = frame;
+                GL.Clear(true, true, Gutter);
+                RenderTexture.active = active;
+                foreach (var panel in Panels)
+                {
+                    panel.Camera.rect = panel.Viewport;
+                    panel.Camera.Render();
+                }
+                Save();
+                return;
+            }
+
             var t = ShotT();
             var position = Vector3.Lerp(shotFrom, shotTo, t);
             position += new Vector3(Mathf.Sin(Time.time * 0.7f), Mathf.Sin(Time.time * 0.53f), Mathf.Cos(Time.time * 0.61f)) * Drift;
             Camera.transform.position = position;
             Camera.transform.rotation = Quaternion.LookRotation(Vector3.Lerp(shotLookFrom, shotLookTo, t) - position);
             Camera.fieldOfView = Mathf.Lerp(shotFovFrom, shotFov, t);
-
-            foreach (var camera in offscreenCameras)
-                if (camera != null && camera.isActiveAndEnabled)
-                    camera.Render();
             Camera.Render();
+            Save();
+        }
 
+        void Save()
+        {
             var previous = RenderTexture.active;
             RenderTexture.active = frame;
             readback.ReadPixels(new Rect(0, 0, Width, Height), 0, 0, false);
             RenderTexture.active = previous;
-            if (Fade > 0f)
+            var touchesPanels = Panels.Exists(p => p.Dim > 0f || p.Highlight.a > 0f);
+            if (Fade > 0f || touchesPanels)
             {
                 var pixels = readback.GetPixels32();
-                var keep = 1f - Mathf.Clamp01(Fade);
-                for (var i = 0; i < pixels.Length; i++)
-                    pixels[i] = new Color32((byte)(pixels[i].r * keep), (byte)(pixels[i].g * keep), (byte)(pixels[i].b * keep), 255);
+                foreach (var panel in Panels)
+                    PaintPanel(pixels, panel);
+                if (Fade > 0f)
+                {
+                    var keep = 1f - Mathf.Clamp01(Fade);
+                    for (var i = 0; i < pixels.Length; i++)
+                        pixels[i] = new Color32((byte)(pixels[i].r * keep), (byte)(pixels[i].g * keep), (byte)(pixels[i].b * keep), 255);
+                }
                 readback.SetPixels32(pixels);
             }
             readback.Apply(false);
             File.WriteAllBytes(Path.Combine(OutputFolder, $"frame_{frameIndex++:00000}.jpg"), readback.EncodeToJPG(92));
+        }
+
+        static void PaintPanel(Color32[] pixels, Panel panel)
+        {
+            var x0 = Mathf.RoundToInt(panel.Viewport.xMin * Width);
+            var x1 = Mathf.RoundToInt(panel.Viewport.xMax * Width);
+            var y0 = Mathf.RoundToInt(panel.Viewport.yMin * Height);
+            var y1 = Mathf.RoundToInt(panel.Viewport.yMax * Height);
+            var keep = 1f - Mathf.Clamp01(panel.Dim);
+            var border = (Color32)panel.Highlight;
+            var blend = panel.Highlight.a;
+            for (var y = y0; y < y1; y++)
+            for (var x = x0; x < x1; x++)
+            {
+                var i = y * Width + x;
+                var c = pixels[i];
+                if (blend > 0f && (x < x0 + Border || x >= x1 - Border || y < y0 + Border || y >= y1 - Border))
+                    pixels[i] = Color32.Lerp(c, new Color32(border.r, border.g, border.b, 255), blend);
+                else if (keep < 1f)
+                    pixels[i] = new Color32((byte)(c.r * keep), (byte)(c.g * keep), (byte)(c.b * keep), 255);
+            }
         }
 
         void OnDestroy()

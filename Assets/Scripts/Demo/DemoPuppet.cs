@@ -18,6 +18,9 @@ namespace Projector.Demo
         public readonly int Slot;
         // While busy, the right hand goes exactly where HoldAt/Reach put it.
         public bool Busy;
+        // Grows the name above the head, for shots where it would otherwise be too small to read.
+        public float LabelScale = 1f;
+        Vector3 labelSize = Vector3.one;
         readonly Transform head, body, leftHand, rightHand, label;
         Vector3 standing;
         Vector3 lookAt;
@@ -60,6 +63,10 @@ namespace Projector.Demo
             {
                 nameText.text = name;
                 nameText.color = color;
+                // A dark edge so the name reads over light backgrounds (posters, the screen).
+                var outline = nameText.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
+                outline.effectDistance = new Vector2(1.5f, -1.5f);
             }
 
             head = Find(root.transform, "Head");
@@ -67,6 +74,8 @@ namespace Projector.Demo
             leftHand = Find(root.transform, "Left Hand");
             rightHand = Find(root.transform, "Right Hand");
             label = Find(root.transform, "Name Label");
+            if (label != null)
+                labelSize = label.localScale;
             root.SetActive(true);
 
             standing = spot;
@@ -166,7 +175,8 @@ namespace Projector.Demo
             }
             if (label != null)
             {
-                label.position = eyes + Vector3.up * 0.28f;
+                label.localScale = labelSize * LabelScale;
+                label.position = eyes + Vector3.up * (0.2f + 0.08f * LabelScale);
                 if (viewer != null)
                     label.rotation = Quaternion.LookRotation(label.position - viewer.position);
             }

@@ -9,9 +9,10 @@ namespace Projector.EditorTools.Demo
 {
     // Records the scripted videos for the pitch in the editor, frame by frame:
     //   Projector > Record Gameplay Demo   bot players building and racing in the theater   -> Builds/Demo/frames
+    //   Projector > Record Team Intro      the four of us, split screen, outside the theater -> Builds/Demo/team
     //   Projector > Record Exterior Intro  Graham's welcome outside the picture house       -> Builds/Demo/exterior
     // From a shell:
-    //   Unity -batchmode -projectPath . -executeMethod Projector.EditorTools.Demo.GameplayDemoRecorder.RecordFromCommandLine [-demoMode exterior] [-demoOutput <folder>]
+    //   Unity -batchmode -projectPath . -executeMethod Projector.EditorTools.Demo.GameplayDemoRecorder.RecordFromCommandLine [-demoMode exterior|team] [-demoOutput <folder>]
     // Nothing here ships: the directors are compiled into the editor only, and only start when this asks for them.
     [InitializeOnLoad]
     public static class GameplayDemoRecorder
@@ -22,6 +23,7 @@ namespace Projector.EditorTools.Demo
         const string ModeKey = "Projector.GameplayDemo.Mode";
         const string GameplayScene = "Assets/Scenes/ProjectorRoom.unity";
         const string Exterior = "exterior";
+        const string Team = "team";
 
         static GameplayDemoRecorder()
         {
@@ -33,6 +35,9 @@ namespace Projector.EditorTools.Demo
 
         [MenuItem("Projector/Record Exterior Intro")]
         public static void RecordExteriorFromMenu() => Begin(Exterior, DefaultOutput(Exterior), exitWhenDone: false);
+
+        [MenuItem("Projector/Record Team Intro")]
+        public static void RecordTeamFromMenu() => Begin(Team, DefaultOutput(Team), exitWhenDone: false);
 
         public static void RecordFromCommandLine()
         {
@@ -49,14 +54,14 @@ namespace Projector.EditorTools.Demo
             Begin(mode, output ?? DefaultOutput(mode), exitWhenDone: true);
         }
 
-        static string DefaultOutput(string mode) => Path.GetFullPath(mode == Exterior ? "Builds/Demo/exterior" : "Builds/Demo/frames");
+        static string DefaultOutput(string mode) => Path.GetFullPath(mode == Exterior || mode == Team ? "Builds/Demo/" + mode : "Builds/Demo/frames");
 
         static void Begin(string mode, string output, bool exitWhenDone)
         {
             if (Directory.Exists(output))
                 Directory.Delete(output, true);
             Directory.CreateDirectory(output);
-            if (mode == Exterior)
+            if (mode == Exterior || mode == Team)
                 Projector.Editor.TheaterExteriorBuilder.BuildScene(); // builds, saves and opens the scene
             else
                 EditorSceneManager.OpenScene(GameplayScene);
@@ -76,7 +81,13 @@ namespace Projector.EditorTools.Demo
             var output = SessionState.GetString(OutputKey, DefaultOutput(mode));
             if (change == PlayModeStateChange.EnteredPlayMode)
             {
-                if (mode == Exterior)
+                if (mode == Team)
+                {
+                    var director = new GameObject("Team Intro").AddComponent<TeamIntroDirector>();
+                    director.OutputFolder = output;
+                    director.Finished += () => EditorApplication.ExitPlaymode();
+                }
+                else if (mode == Exterior)
                 {
                     var director = new GameObject("Exterior Intro").AddComponent<ExteriorIntroDirector>();
                     director.OutputFolder = output;
