@@ -12,21 +12,21 @@ using Game = Projector.Gameplay.ProjectorGame;
 
 namespace Projector.Demo
 {
-    // Films the pitch's stage scene (0:50-1:30) in the projector room, through Graham's eyes, timed to the voice kit:
+    // Films the pitch's stage scene (0:50-1:30) in the projector room, through Kevin's eyes, timed to the voice kit:
     //   0:50  G08 "Here's the auditorium..."            from a seat: the stage, the table, the devs waving him over
     //   0:57  G09 "Pick up a prop, hold it in the beam" his hand lifts a plank into the beam and tilts it
     //   1:04  G10 "Closer to the lens, bigger..."       Jason slides a block toward the lens and back
     //   1:11  G11 "Hold it still for two seconds..."    David's trampoline warms yellow and locks; Franklin pushes
     //                                                   the plank beside it into it and the plank turns red
     //   1:18  G12 "Each prop has a job..."              captioned close-ups on the screen
-    //   1:25.5 G13 "Once everyone confirms..."          Graham presses DONE BUILDING; 4/4 players ready
-    // The round is the gameplay demo's, played by Graham (pink, slot 0), Jason, David and Franklin. Props are moved
+    //   1:25.5 G13 "Once everyone confirms..."          Kevin presses DONE BUILDING; 4/4 players ready
+    // The round is the gameplay demo's, played by Kevin (pink, slot 0), Jason, David and Franklin. Props are moved
     // by script, so the tints a held prop shows (yellow while locking in, red while overlapping) are applied here.
     // Editor only: Projector > Record Pitch Stage.
     public class PitchStageDirector : GameplayDemoDirector
     {
         public const float ClipStart = 50f;
-        static readonly string[] Cast = { "Graham", "Jason", "David", "Franklin" };
+        static readonly string[] Cast = { "Kevin", "Jason", "David", "Franklin" };
         protected override string[] PlayerNames => Cast;
 
         protected const int Plank = 0, Block = 1, Trampoline = 2, Stairs = 3, Spikes = 4, HighCoin = 5, HighPlank = 6, LowCoin = 7;
@@ -52,22 +52,22 @@ namespace Projector.Demo
 
         protected readonly NetworkProp[] props = new NetworkProp[PitchCourse.Length];
         protected readonly Pose[] targets = new Pose[PitchCourse.Length];
-        protected DemoPuppet graham;
+        protected DemoPuppet kevin;
         Transform headset;
         protected Vector3 lens;
         Color slotZeroColor;
         protected float start;
         protected int ready;
-        protected bool grahamConfirmed;
+        protected bool kevinConfirmed;
 
         // Where this clip starts in the finished video.
         protected virtual float ClipFrom => ClipStart;
 
         protected override void Start()
         {
-            // Graham's color is pink everywhere slot 0's would show (his runner, too).
+            // Kevin's color is pink everywhere slot 0's would show (his runner, too).
             slotZeroColor = PlayerColors.All[0];
-            PlayerColors.All[0] = ExteriorIntroDirector.GrahamPink;
+            PlayerColors.All[0] = ExteriorIntroDirector.KevinPink;
             base.Start();
         }
 
@@ -102,9 +102,9 @@ namespace Projector.Demo
                     spawned.Despawn(true);
             yield return null;
 
-            graham = new DemoPuppet(0, "Graham", StandingSpot(0), PlayerColors.Get(0));
-            graham.MakePov();
-            puppets.Add(graham);
+            kevin = new DemoPuppet(0, "Kevin", StandingSpot(0), PlayerColors.Get(0));
+            kevin.MakePov();
+            puppets.Add(kevin);
             for (var slot = 1; slot < Cast.Length; slot++)
                 puppets.Add(new DemoPuppet(slot, Cast[slot], StandingSpot(slot)));
             var origin = FindFirstObjectByType<XROrigin>();
@@ -148,15 +148,15 @@ namespace Projector.Demo
             for (var slot = 1; slot < Cast.Length; slot++)
                 puppets[slot].Wave(false);
 
-            // ---- G09 (0:57): at the table, Graham's hand lifts the plank into the beam and tilts it.
+            // ---- G09 (0:57): at the table, Kevin's hand lifts the plank into the beam and tilts it.
             yield return Until(56.9f);
             for (var slot = 1; slot < Cast.Length; slot++)
                 puppets[slot].StandAt(StandingSpot(slot), props[PitchCourse.Length - 1].transform.position);
             var own = StandingSpot(0) + Vector3.up * 1.62f;
             film.Cut(own, props[Plank].transform.position, 64f);
             yield return Until(57.3f);
-            graham.Busy = true;
-            yield return graham.Reach(props[Plank].transform.position, 0.45f);
+            kevin.Busy = true;
+            yield return kevin.Reach(props[Plank].transform.position, 0.45f);
             props[Plank].HasBeenInteractedWith.Value = true;
 
             var plankDrawing = WallPoint(new Vector2(-9.7f, 2f));
@@ -168,14 +168,14 @@ namespace Projector.Demo
             var eye = targets[Plank].position - beam * 0.75f + side * 0.3f;
             eye.y = Mathf.Clamp(targets[Plank].position.y + 0.35f, 1.35f, 1.9f);
             film.Move(eye, Vector3.Lerp(targets[Plank].position, plankDrawing, 0.55f), 64f, 1.8f);
-            yield return Lift(graham, props[Plank], targets[Plank], 1.6f);
+            yield return Lift(kevin, props[Plank], targets[Plank], 1.6f);
             // Tilting: the drawing follows.
             var tiltFrom = Time.time;
             while (VideoTime < 63.4f)
             {
                 var angle = Mathf.Sin((Time.time - tiltFrom) * 2.2f) * 16f * Mathf.Clamp01((Time.time - tiltFrom) / 0.5f);
                 props[Plank].transform.rotation = Quaternion.AngleAxis(angle, beam) * targets[Plank].rotation;
-                graham.HoldAt(props[Plank].transform.position);
+                kevin.HoldAt(props[Plank].transform.position);
                 yield return null;
             }
             props[Plank].transform.SetPositionAndRotation(targets[Plank].position, targets[Plank].rotation);
@@ -186,7 +186,7 @@ namespace Projector.Demo
             // ---- G10 (1:04): Jason slides the block toward the lens (bigger) and away (smaller).
             yield return Until(64f);
             props[Plank].Locked.Value = true;
-            StartCoroutine(Release(graham));
+            StartCoroutine(Release(kevin));
             var blockDrawing = WallPoint(new Vector2(-8.5f, 6.3f));
             // Between Jason and the drawing, kept low enough that he isn't pushed into the corner.
             var blockLook = Vector3.Lerp(puppets[1].Eyes, blockDrawing, 0.4f);
@@ -217,7 +217,7 @@ namespace Projector.Demo
                 props[i].transform.SetPositionAndRotation(targets[i].position, targets[i].rotation);
                 props[i].Locked.Value = true;
             }
-            graham.SetVisible(false);
+            kevin.SetVisible(false);
             (float at, string caption, Vector2 level)[] montage =
             {
                 (78f, "Plank: ground", new Vector2(-9.7f, 2f)),
@@ -234,10 +234,10 @@ namespace Projector.Demo
                 film.Caption(caption);
             }
 
-            // ---- G13 (1:25.5): back in Graham's eyes; he presses DONE BUILDING and the others follow.
+            // ---- G13 (1:25.5): back in Kevin's eyes; he presses DONE BUILDING and the others follow.
             yield return Until(85.5f);
             film.Caption(null);
-            graham.SetVisible(true);
+            kevin.SetVisible(true);
             var screen = ScreenCenter();
             // Behind the projector, looking down the beam at the whole level, tipped up enough to see the HUD.
             var toScreen = (screen - lens).normalized;
@@ -248,7 +248,7 @@ namespace Projector.Demo
                 puppets[slot].StandAt(StandingSpot(slot), screen);
             yield return Until(86.2f);
             yield return PressConfirm(game);
-            grahamConfirmed = true;
+            kevinConfirmed = true;
             ready = 1;
             for (var slot = 1; slot < Cast.Length; slot++)
             {
@@ -262,7 +262,7 @@ namespace Projector.Demo
             Finish();
         }
 
-        // Where Graham stands to watch someone else's prop: back along the beam and off to the side.
+        // Where Kevin stands to watch someone else's prop: back along the beam and off to the side.
         protected static Vector3 Watch(Vector3 prop, Vector3 beam, Vector3 across)
         {
             var eye = prop - Flat(beam).normalized * 0.9f + across * 1.3f;
@@ -282,19 +282,19 @@ namespace Projector.Demo
 
         // ------------------------------------------------------------ hands and props
 
-        // Graham's eyes are the camera: his hands follow it, and so does the headset (the build HUD hangs off it).
+        // Kevin's eyes are the camera: his hands follow it, and so does the headset (the build HUD hangs off it).
         // The game counts one real player in the editor; the HUD and the screen count the cast instead.
         void FollowEyes()
         {
             var eye = film.Camera.transform;
-            graham.Follow(eye.position, eye.position + eye.forward * 2f);
-            graham.Update(Time.deltaTime, eye);
+            kevin.Follow(eye.position, eye.position + eye.forward * 2f);
+            kevin.Update(Time.deltaTime, eye);
             if (headset != null)
                 headset.SetPositionAndRotation(eye.position, eye.rotation);
             // The HUD hangs high to clear a headset's tall view; the video's view is shorter, so bring it down.
             if (Game.Current != null && GameField<Canvas>(Game.Current, "buildHud") is Canvas hud && hud.transform.parent == headset)
             {
-                // In the headset it's always there; in the video it only shows when Graham reaches for it (G13).
+                // In the headset it's always there; in the video it only shows when Kevin reaches for it (G13).
                 hud.enabled = VideoTime >= 85.4f && VideoTime < 90f;
                 var offset = new Vector3(0f, 0.32f, 1f);
                 hud.transform.localPosition = offset;
@@ -307,7 +307,7 @@ namespace Projector.Demo
             foreach (var name in new[] { "hudText", "buildHudText" })
                 if (GameField<Text>(game, name) is Text text && text.text != null)
                     text.text = ReadyCount.Replace(text.text, $"{ready}/{Cast.Length} players ready");
-            if (grahamConfirmed && GameField<Text>(game, "confirmLabel") is Text label)
+            if (kevinConfirmed && GameField<Text>(game, "confirmLabel") is Text label)
                 label.text = "CONFIRMED - WAITING";
         }
 
@@ -433,7 +433,7 @@ namespace Projector.Demo
             Tint(prop, "overlappingColor", 0f);
         }
 
-        // Graham's hand presses the HUD's DONE BUILDING (the real press would start the race at once with one player).
+        // Kevin's hand presses the HUD's DONE BUILDING (the real press would start the race at once with one player).
         IEnumerator PressConfirm(Game game)
         {
             var button = GameField<Button>(game, "confirmButton");
@@ -442,16 +442,16 @@ namespace Projector.Demo
             var rect = (RectTransform)button.transform;
             var face = rect.TransformPoint(rect.rect.center);
             var toward = (face - film.Camera.transform.position).normalized;
-            graham.Busy = true;
-            yield return graham.Reach(face - toward * 0.15f, 0.4f);
-            yield return graham.Reach(face - toward * 0.02f, 0.12f);
+            kevin.Busy = true;
+            yield return kevin.Reach(face - toward * 0.15f, 0.4f);
+            yield return kevin.Reach(face - toward * 0.02f, 0.12f);
             var graphic = button.targetGraphic;
             var normal = graphic.color;
             graphic.color = normal * button.colors.pressedColor;
-            yield return graham.Reach(face - toward * 0.15f, 0.15f);
+            yield return kevin.Reach(face - toward * 0.15f, 0.15f);
             graphic.color = normal;
-            yield return graham.Reach(graham.RestHand, 0.4f);
-            graham.Busy = false;
+            yield return kevin.Reach(kevin.RestHand, 0.4f);
+            kevin.Busy = false;
         }
     }
 }

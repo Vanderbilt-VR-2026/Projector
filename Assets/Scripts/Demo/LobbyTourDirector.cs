@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 namespace Projector.Demo
 {
-    // Films the pitch's lobby scene through Graham's eyes (the LandingMenu scene), timed to the voice kit's cues. The
+    // Films the pitch's lobby scene through Kevin's eyes (the LandingMenu scene), timed to the voice kit's cues. The
     // clip starts at 0:24 of the video, a second before his first line, fading up from the black of the exterior:
     //   0:25  G04 "Every show starts here, at the concessions stand. Smell that popcorn?"  walk up; the popcorn machine
     //   0:31  G05 "...These boards are the rules: build, project, race, play."             look up and along the posters
@@ -43,7 +43,7 @@ namespace Projector.Demo
             film = gameObject.AddComponent<DemoFilm>();
             film.OutputFolder = OutputFolder;
             film.Setup();
-            hands = new DemoPuppet(0, "Graham", Vector3.zero, ExteriorIntroDirector.GrahamPink);
+            hands = new DemoPuppet(0, "Kevin", Vector3.zero, ExteriorIntroDirector.KevinPink);
             hands.MakePov();
             film.BeforeRender += () =>
             {
@@ -160,7 +160,7 @@ namespace Projector.Demo
         // The game-found page's text, as GameFoundMenu writes it for the host.
         void ShowPlayers(int joined, bool everyoneConnected = false)
         {
-            var lines = new[] { "Graham  (host)  (you)" }.Concat(Friends.Take(joined));
+            var lines = new[] { "Kevin  (host)  (you)" }.Concat(Friends.Take(joined));
             var text = string.Join("\n", lines) + "\n";
             if (!everyoneConnected)
                 text += "\nConnecting players...";
@@ -170,7 +170,7 @@ namespace Projector.Demo
         static Button FindButton(Transform root, string label)
             => root.GetComponentsInChildren<Button>(true).FirstOrDefault(b => b.GetComponentInChildren<Text>(true)?.text == label);
 
-        // Graham's right hand pokes the button, which flashes its pressed color.
+        // Kevin's right hand pokes the button, which flashes its pressed color.
         IEnumerator Press(Button button)
         {
             if (button == null)

@@ -10,10 +10,10 @@ namespace Projector.EditorTools.Demo
     // Records the scripted videos for the pitch in the editor, frame by frame:
     //   Projector > Record Gameplay Demo   bot players building and racing in the theater   -> Builds/Demo/frames
     //   Projector > Record Team Intro      the four of us, split screen, outside the theater -> Builds/Demo/team
-    //   Projector > Record Exterior Intro  Graham's welcome outside the picture house       -> Builds/Demo/exterior
-    //   Projector > Record Lobby Tour      Graham's eyes at the concessions stand, hosting  -> Builds/Demo/lobby
-    //   Projector > Record Pitch Stage     Graham's eyes building the level with the team    -> Builds/Demo/stage
-    //   Projector > Record Pitch Race      the race on the team's level, Graham watching     -> Builds/Demo/race
+    //   Projector > Record Exterior Intro  Kevin's welcome outside the picture house       -> Builds/Demo/exterior
+    //   Projector > Record Lobby Tour      Kevin's eyes at the concessions stand, hosting  -> Builds/Demo/lobby
+    //   Projector > Record Pitch Stage     Kevin's eyes building the level with the team    -> Builds/Demo/stage
+    //   Projector > Record Pitch Race      the race on the team's level, Kevin watching     -> Builds/Demo/race
     //   Projector > Record Pitch Results   the race again, then results, the rope, curtains -> Builds/Demo/results
     //   Projector > Record Curtain Call    the five of us on stage, one line each           -> Builds/Demo/curtain
     // From a shell:

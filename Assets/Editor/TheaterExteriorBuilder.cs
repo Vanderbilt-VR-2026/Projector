@@ -8,7 +8,7 @@ using static Projector.Editor.SceneBuildUtility;
 
 namespace Projector.Editor
 {
-    // The street front of a 1913 picture house at dusk, for the pitch video's opening (Graham's tour starts here):
+    // The street front of a 1913 picture house at dusk, for the pitch video's opening (Kevin's tour starts here):
     // a brick facade with cream pilasters and a gold cornice, "THE PICTURE HOUSE" across the top, a marquee over the
     // doors reading PROJECTOR ringed with bulbs in two alternating sets (so the video can chase them), the lobby's
     // framed PROJECTOR poster on each side of the doors, glowing door windows, two street lamps, a sidewalk and a

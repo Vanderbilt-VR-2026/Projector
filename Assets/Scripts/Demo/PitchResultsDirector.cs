@@ -11,7 +11,7 @@ namespace Projector.Demo
     // Films the pitch's results scene (2:00-2:15). It plays the race scene again and carries on in the same take, so
     // the scoreboard is that race's. Timed to the voice kit:
     //   2:00  G19 "And the credits roll! A thousand points for first..."  the scoreboard on the screen, scoring captioned
-    //   2:06  G20 "Pull the rope for an encore..."                       Graham pulls the rope; round two starts with
+    //   2:06  G20 "Pull the rope for an encore..."                       Kevin pulls the rope; round two starts with
     //                                                                     the old props still in the beam, new ones on
     //                                                                     the table
     //   2:12  G21 "Two quick pulls, and the curtains close."             two pulls; the curtains close; fade (2:15)
@@ -63,7 +63,7 @@ namespace Projector.Demo
             yield return Until(128.2f);
             game.PlayAgain();
             ready = 0; // round two: nobody has confirmed yet
-            grahamConfirmed = false;
+            kevinConfirmed = false;
             // The level stays up and the props stay in the beam; new ones arrive on the table, and the team heads over.
             for (var slot = 1; slot < puppets.Count; slot++)
                 StartCoroutine(puppets[slot].WalkTo(StandingSpot(slot), lens));
@@ -85,7 +85,7 @@ namespace Projector.Demo
             yield return Pull(tassel, 0.28f);
             StartCoroutine(Pull(tassel, 0.28f));
             yield return Seconds(0.4f); // the second tug's at the bottom
-            graham.SetVisible(false);
+            kevin.SetVisible(false);
             var back = Audience();
             film.Cut(back.position + Vector3.up * 0.25f, screen + Vector3.up * 0.4f, 68f);
             if (TheaterCurtains.Current != null)
@@ -110,21 +110,21 @@ namespace Projector.Demo
             return new Vector3(bounds.center.x, bounds.min.y + 0.08f, bounds.center.z);
         }
 
-        // Graham's hand takes the tassel and pulls it down; the rope follows the hand and springs back after.
+        // Kevin's hand takes the tassel and pulls it down; the rope follows the hand and springs back after.
         IEnumerator Pull(Vector3 tassel, float seconds)
         {
-            graham.Busy = true;
-            yield return graham.Reach(tassel, seconds * 0.6f);
+            kevin.Busy = true;
+            yield return kevin.Reach(tassel, seconds * 0.6f);
             drivingRope = true;
             for (var t = 0f; t < seconds; t += Time.deltaTime)
             {
                 ropeDrop = Mathf.SmoothStep(0f, 0.24f, t / seconds);
-                graham.HoldAt(tassel + Vector3.down * ropeDrop);
+                kevin.HoldAt(tassel + Vector3.down * ropeDrop);
                 yield return null;
             }
             drivingRope = false;
-            yield return graham.Reach(graham.RestHand, seconds * 0.5f);
-            graham.Busy = false;
+            yield return kevin.Reach(kevin.RestHand, seconds * 0.5f);
+            kevin.Busy = false;
         }
 
         // After the rope's own update, which only follows a real hand.

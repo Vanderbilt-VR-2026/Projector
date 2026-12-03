@@ -12,9 +12,9 @@ namespace Projector.Demo
     //   2.0 s  X01 Jason     "I'm Jason."        upper right
     //   3.0 s  Y01 David     "I'm David."        bottom left
     //   4.0 s  Z01 Franklin  "I'm Franklin."     bottom right
-    //   6.0 s  cut to Graham (ExteriorIntroDirector)
+    //   6.0 s  cut to Kevin (ExteriorIntroDirector)
     // Whoever is talking waves, at full brightness with a border in their color; the others wait, dimmed.
-    // Eileen sits out of the game; Jason, David and Franklin keep these colors when they race with Graham.
+    // Eileen sits out of the game; Jason, David and Franklin keep these colors when they race with Kevin.
     // Editor only: started by Projector > Record Team Intro.
     public class TeamIntroDirector : MonoBehaviour
     {

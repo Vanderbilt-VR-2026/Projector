@@ -16,7 +16,7 @@ namespace Projector.Demo
     //   1:36  G15 "Left stick to run, A to jump..."            close on the pack as it runs and jumps (captioned)
     //   1:42  G16 "Ooh, touch the spikes..."                   Franklin, late off the line, runs into the spikes
     //   1:47  G17 "And that trampoline sends you sky-high..."  his second go: the trampoline, up through the coin
-    //   1:53  G18 "The best part? You're not inside the game..." Graham's eyes again, among his friends, cheering
+    //   1:53  G18 "The best part? You're not inside the game..." Kevin's eyes again, among his friends, cheering
     // The course is the stage scene's, already built, so the setup skips straight to the confirm.
     // Editor only: Projector > Record Pitch Race.
     public class PitchRaceDirector : PitchStageDirector
@@ -49,7 +49,7 @@ namespace Projector.Demo
                 props[i].transform.SetPositionAndRotation(targets[i].position, targets[i].rotation);
                 props[i].Locked.Value = true;
             }
-            grahamConfirmed = true;
+            kevinConfirmed = true;
             ready = puppets.Count;
             var screen = ScreenCenter();
             for (var slot = 1; slot < puppets.Count; slot++)
@@ -99,7 +99,7 @@ namespace Projector.Demo
 
             // ---- G15 (1:36): in close on the pack. Franklin hasn't noticed it's started.
             yield return Until(Go + 0.6f);
-            graham.SetVisible(false);
+            kevin.SetVisible(false);
             film.Caption("Left stick to run, A to jump");
             yield return FollowAll(r => r != franklin, Go + 0.6f, FranklinSets - 0.6f);
 
@@ -113,8 +113,8 @@ namespace Projector.Demo
             // ---- G17 (1:47): his second go, over the block, off the trampoline and up through the coin.
             yield return FollowAll(r => r == franklin, FranklinAgain - 0.2f, 113f, 38f);
 
-            // ---- G18 (1:53): Graham's eyes, among his friends at the screen. They cheer Franklin home.
-            graham.SetVisible(true);
+            // ---- G18 (1:53): Kevin's eyes, among his friends at the screen. They cheer Franklin home.
+            kevin.SetVisible(true);
             var back = Audience();
             film.Cut(back.position, back.look, 60f);
             film.Move(back.position + Flat(back.position - screen).normalized * 0.8f, back.look, 64f, 6.5f);
@@ -152,7 +152,7 @@ namespace Projector.Demo
             Debug.Log($"[PitchRace] {videoTime} s is frame {film.FramesSaved}");
         }
 
-        // Graham's place in the audience: just behind his friends, eyes on the screen.
+        // Kevin's place in the audience: just behind his friends, eyes on the screen.
         protected (Vector3 position, Vector3 look) Audience()
         {
             var screen = ScreenCenter();
