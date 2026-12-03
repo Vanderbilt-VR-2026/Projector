@@ -331,7 +331,7 @@ namespace Projector.Gameplay
             buildHud.sortingOrder = 10;
             hudObject.AddComponent<TrackedDeviceGraphicRaycaster>();
             hudObject.GetComponent<RectTransform>().sizeDelta = new Vector2(440f, 240f);
-            hudObject.transform.localScale = Vector3.one * 0.001f;
+            hudObject.transform.localScale = Vector3.one * 0.0012f;
             hudObject.transform.SetPositionAndRotation(new Vector3(0f, 1.7f, 0.8f), Quaternion.identity);
 
             // Ready count above the button, outlined so it reads over any background without a panel.
