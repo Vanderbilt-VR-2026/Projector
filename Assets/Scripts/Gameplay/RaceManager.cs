@@ -58,7 +58,13 @@ namespace Projector.Gameplay
         readonly NetworkVariable<bool> over = new NetworkVariable<bool>();
         readonly Dictionary<ulong, Tally> tallies = new Dictionary<ulong, Tally>();
 
+        // Tally keys for bot racers (the gameplay demo): far above any real client id, one per slot.
+        const ulong BotKeyBase = ulong.MaxValue - 16;
+
         public float FinishX => finishX;
+        public float StartX => startX;
+        public float TimeLimitSeconds { get => timeLimitSeconds; set => timeLimitSeconds = value; }
+        public float SecondsLeft => startTime.Value < 0 ? timeLimitSeconds : Mathf.Max(0f, timeLimitSeconds - Mathf.Max(0f, Elapsed));
         public float PitHeight => pitHeight;
         public bool IsRunning => game.Phase.Value == GamePhase.Racing && startTime.Value > 0 && Now >= startTime.Value && !over.Value;
         float Elapsed => (float)(Now - startTime.Value);
@@ -170,6 +176,21 @@ namespace Projector.Gameplay
                 tally.FinishSeconds = Elapsed;
         }
 
+        // Host only: bots run on the host, so they report directly instead of by RPC.
+        public void ReportBotCoin(RunnerController runner) => TallyFor(KeyOf(runner)).Coins++;
+
+        public void ReportBotFall(RunnerController runner) => TallyFor(KeyOf(runner)).Falls++;
+
+        public void ReportBotFinish(RunnerController runner)
+        {
+            var tally = TallyFor(KeyOf(runner));
+            if (IsRunning && tally.FinishSeconds == null)
+                tally.FinishSeconds = Elapsed;
+        }
+
+        static ulong KeyOf(RunnerController runner)
+            => runner.IsBot ? BotKeyBase + (ulong)runner.GetComponent<PlayerIdentity>().Slot.Value : runner.OwnerClientId;
+
         Tally TallyFor(ulong clientId)
         {
             if (!tallies.TryGetValue(clientId, out var tally))
@@ -182,7 +203,7 @@ namespace Projector.Gameplay
         bool EveryoneFinished()
         {
             var runners = Runners();
-            return runners.Count > 0 && runners.All(runner => TallyFor(runner.OwnerClientId).FinishSeconds != null);
+            return runners.Count > 0 && runners.All(runner => TallyFor(KeyOf(runner)).FinishSeconds != null);
         }
 
         void EndRace()
@@ -194,8 +215,8 @@ namespace Projector.Gameplay
             var results = new List<Result>();
             foreach (var runner in Runners())
             {
-                var tally = TallyFor(runner.OwnerClientId);
-                var place = finishOrder.IndexOf(runner.OwnerClientId);
+                var tally = TallyFor(KeyOf(runner));
+                var place = finishOrder.IndexOf(KeyOf(runner));
                 var points = (place >= 0 && place < PlacePoints.Length ? PlacePoints[place] : 0)
                              + tally.Coins * CoinPoints - tally.Falls * FallPenalty;
                 results.Add(new Result

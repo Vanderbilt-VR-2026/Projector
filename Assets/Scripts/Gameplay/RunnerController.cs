@@ -27,6 +27,13 @@ namespace Projector.Gameplay
         bool finished;
         float bounceSpeed;
 
+        // Set on the host for a computer-driven racer (the gameplay demo): returns the run axis (-1..1) and whether
+        // to jump this physics step, in place of the owner's controller. Bots are tallied by slot, not by owner.
+        public System.Func<RunnerController, (float run, bool jump)> BotInput { get; set; }
+        public bool IsBot => BotInput != null;
+        public bool IsFinished => finished;
+        public bool IsGroundedNow => IsGrounded();
+
         void Awake()
         {
             body = GetComponent<Rigidbody>();
@@ -94,7 +101,14 @@ namespace Projector.Gameplay
             }
 
             var grounded = IsGrounded();
-            velocity.x = move.ReadValue<Vector2>().x * runSpeed * (grounded ? 1f : airControl);
+            var run = move.ReadValue<Vector2>().x;
+            if (BotInput != null)
+            {
+                var (botRun, botJump) = BotInput(this);
+                run = botRun;
+                jumpQueued |= botJump;
+            }
+            velocity.x = run * runSpeed * (grounded ? 1f : airControl);
             if (jumpQueued && grounded)
                 velocity.y = jumpSpeed;
             jumpQueued = false;
@@ -109,12 +123,15 @@ namespace Projector.Gameplay
             if (level.y < race.PitHeight)
             {
                 Respawn();
-                race.ReportFallRpc();
+                ReportFall(race);
             }
             else if (grounded && level.x >= race.FinishX)
             {
                 finished = true;
-                race.ReportFinishRpc();
+                if (IsBot)
+                    race.ReportBotFinish(this);
+                else
+                    race.ReportFinishRpc();
             }
         }
 
@@ -125,7 +142,11 @@ namespace Projector.Gameplay
 
             coin.Collect();
             GameAudio.Coin();
-            if (RaceManager.Current != null)
+            if (RaceManager.Current == null)
+                return;
+            if (IsBot)
+                RaceManager.Current.ReportBotCoin(this);
+            else
                 RaceManager.Current.ReportCoinRpc();
         }
 
@@ -144,7 +165,7 @@ namespace Projector.Gameplay
             if (collision.collider.GetComponentInParent<Hazard>() != null)
             {
                 Respawn();
-                race.ReportFallRpc();
+                ReportFall(race);
                 return;
             }
 
@@ -155,6 +176,14 @@ namespace Projector.Gameplay
                 bounceSpeed = pad.LaunchSpeed;
                 pad.Flash();
             }
+        }
+
+        void ReportFall(RaceManager race)
+        {
+            if (IsBot)
+                race.ReportBotFall(this);
+            else
+                race.ReportFallRpc();
         }
 
         // Level geometry only: another runner underfoot isn't ground, so nobody can stand or jump on a head.
