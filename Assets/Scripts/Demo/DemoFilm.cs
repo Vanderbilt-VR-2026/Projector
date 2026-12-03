@@ -21,6 +21,8 @@ namespace Projector.Demo
         public float Drift = 0.03f;
 
         public Camera Camera { get; private set; }
+        // Called each frame once the camera is placed, before it renders (for things that follow the camera).
+        public event System.Action BeforeRender;
 
         // Split screen: while any panels exist, each panel's camera draws into its own part of the frame (in place of
         // the main camera), over Gutter. Dim darkens a panel; Highlight draws a border around it.
@@ -156,6 +158,7 @@ namespace Projector.Demo
             Camera.transform.position = position;
             Camera.transform.rotation = Quaternion.LookRotation(Vector3.Lerp(shotLookFrom, shotLookTo, t) - position);
             Camera.fieldOfView = Mathf.Lerp(shotFovFrom, shotFov, t);
+            BeforeRender?.Invoke();
             Camera.Render();
             Save();
         }

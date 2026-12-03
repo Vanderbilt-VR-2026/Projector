@@ -30,8 +30,13 @@ namespace Projector.Demo
         Vector3? pointAt;
         float bob;
 
+        // First person: only the hands show, held low in front of the eyes, as a headset wearer sees their own.
+        public bool Pov { get; private set; }
+
         public Vector3 Standing => standing;
-        public Vector3 RestHand => standing + Vector3.up * 0.95f + Forward * 0.25f + Right * 0.2f;
+        public Vector3 RestHand => Pov
+            ? Eyes + Forward * 0.5f + Right * 0.2f + Vector3.down * 0.26f
+            : standing + Vector3.up * 0.95f + Forward * 0.25f + Right * 0.2f;
         public Vector3 Eyes => standing + Vector3.up * 1.62f;
         Vector3 Forward => Flat(lookAt - standing).sqrMagnitude > 0.001f ? Flat(lookAt - standing).normalized : Vector3.forward;
         Vector3 Right => Vector3.Cross(Vector3.up, Forward);
@@ -102,6 +107,22 @@ namespace Projector.Demo
 
         public void LookAt(Vector3 point) => lookAt = point;
 
+        // Turns this puppet into the camera's own hands: hides everything else and follows the eyes from then on
+        // (call Follow every frame, after the camera moves).
+        public void MakePov()
+        {
+            Pov = true;
+            foreach (var part in new[] { head, body, label })
+                if (part != null)
+                    part.gameObject.SetActive(false);
+        }
+
+        public void Follow(Vector3 eyes, Vector3 look)
+        {
+            standing = eyes + Vector3.down * 1.62f;
+            lookAt = look;
+        }
+
         // Both hands up in front, as if pressing a button in the HUD.
         public void Raise(bool up) => raised = up;
 
@@ -145,8 +166,10 @@ namespace Projector.Demo
             if (head == null)
                 return;
             bob += deltaTime;
-            var eyes = standing + Vector3.up * (1.62f + Mathf.Sin(bob * 1.3f) * 0.01f);
+            var eyes = standing + Vector3.up * (1.62f + (Pov ? 0f : Mathf.Sin(bob * 1.3f) * 0.01f));
             var look = lookAt - eyes;
+            if (Pov)
+                look = Forward;
             head.SetPositionAndRotation(eyes, Quaternion.LookRotation(look.sqrMagnitude > 0.001f ? look : Forward));
 
             var yaw = Quaternion.LookRotation(Forward);
@@ -154,7 +177,7 @@ namespace Projector.Demo
                 body.SetPositionAndRotation(eyes + Vector3.down * 0.2f + yaw * Vector3.back * 0.07f, yaw);
 
             var ease = 1f - Mathf.Exp(-12f * deltaTime);
-            var restLeft = standing + Vector3.up * 0.95f + Forward * 0.25f - Right * 0.2f;
+            var restLeft = RestHand - Right * 0.4f;
             var leftTarget = raised ? eyes + Forward * 0.45f - Right * 0.15f + Vector3.down * 0.15f : restLeft;
             if (leftHand != null)
                 leftHand.SetPositionAndRotation(Vector3.Lerp(leftHand.position, leftTarget, ease), yaw);
