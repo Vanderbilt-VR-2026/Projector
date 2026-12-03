@@ -21,7 +21,7 @@ namespace Projector.Gameplay
 
     // The projector room's game loop, all in one room:
     //   Building - players hang props in the beam; the wall shows a live 2D projection of them.
-    //   Racing   - everyone confirming in their HUD locks the shapes in as platforms and everyone
+    //   Racing   - everyone confirming at the table locks the shapes in as platforms and everyone
     //              races on the wall.
     //   Results  - the scoreboard is projected; the host pulls the rope to play again (back to Building), and
     //              everyone else pulls it to leave.
@@ -90,6 +90,7 @@ namespace Projector.Gameplay
         Text buildHudText;
         Text confirmLabel;
         Button confirmButton;
+        bool confirmationPending;
 
         void Awake()
         {
@@ -321,7 +322,7 @@ namespace Projector.Gameplay
             raceInstructions.SetActive(false);
         }
 
-        // A local, head-relative XR canvas: no collider, prop, or networked scene object is needed.
+        // A local XR canvas anchored above the table, independent of headset movement.
         void CreateBuildHud()
         {
             var hudObject = new GameObject("Build Confirmation HUD");
@@ -329,15 +330,16 @@ namespace Projector.Gameplay
             buildHud.renderMode = RenderMode.WorldSpace;
             buildHud.sortingOrder = 10;
             hudObject.AddComponent<TrackedDeviceGraphicRaycaster>();
-            hudObject.GetComponent<RectTransform>().sizeDelta = new Vector2(440f, 150f);
-            hudObject.transform.localScale = Vector3.one * 0.001f;
+            hudObject.GetComponent<RectTransform>().sizeDelta = new Vector2(440f, 240f);
+            hudObject.transform.localScale = Vector3.one * 0.0012f;
+            hudObject.transform.SetPositionAndRotation(new Vector3(0f, 1.7f, 0.8f), Quaternion.identity);
 
             // Ready count above the button, outlined so it reads over any background without a panel.
             buildHudText = CreateHudLabel("Ready Status", hudObject.transform);
             buildHudText.font = InstructionFont;
             buildHudText.fontSize = 26;
             buildHudText.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.8f);
-            SetFullScreen(buildHudText.rectTransform, new Vector2(0f, 0.62f), Vector2.one);
+            SetFullScreen(buildHudText.rectTransform, new Vector2(0f, 0.46f), Vector2.one);
 
             // Same look as the menu buttons: deep red rounded button, white all-caps Josefin Sans label.
             var buttonImage = new GameObject("Confirm Building").AddComponent<Image>();
@@ -345,7 +347,7 @@ namespace Projector.Gameplay
             buttonImage.sprite = buttonSprite;
             buttonImage.type = Image.Type.Sliced;
             buttonImage.color = new Color(0.42f, 0.11f, 0.08f);
-            SetFullScreen(buttonImage.rectTransform, Vector2.zero, new Vector2(1f, 0.58f));
+            SetFullScreen(buttonImage.rectTransform, Vector2.zero, new Vector2(1f, 0.38f));
             confirmButton = buttonImage.gameObject.AddComponent<Button>();
             confirmButton.targetGraphic = buttonImage;
             confirmButton.onClick.AddListener(ConfirmBuilding);
@@ -377,23 +379,31 @@ namespace Projector.Gameplay
                 var origin = FindFirstObjectByType<XROrigin>();
                 var camera = origin != null ? origin.Camera : Camera.main;
                 if (camera != null)
-                {
                     buildHud.worldCamera = camera;
-                    buildHud.transform.SetParent(camera.transform, false);
-                    // Pinned to the top middle of the view, clear of the central item-placement area,
-                    // and tilted down to face the eye so it reads square-on.
-                    var offset = new Vector3(0f, 0.65f, 1f);
-                    buildHud.transform.localPosition = offset;
-                    buildHud.transform.localRotation = Quaternion.LookRotation(offset);
-                }
             }
             buildHud.gameObject.SetActive(Phase.Value == GamePhase.Building && !isLocallyPaused
                 && buildHud.worldCamera != null);
             var ready = readyPlayers.Contains(NetworkManager.LocalClientId);
-            buildHudText.text = !buildAvailable.Value ? "Waiting for players..."
-                : $"{readyPlayers.Count}/{builderCount.Value} players ready\nItems used: {InteractionCount(NetworkManager.LocalClientId, true)}/{interactionLimit.Value}";
-            confirmLabel.text = ready ? "Confirmed - waiting for others" : "Done building";
-            confirmButton.interactable = buildAvailable.Value && !ready && !isLocallyPaused;
+            if (ready)
+                confirmationPending = false;
+            buildHudText.text = BuildStatusText();
+            if (buildAvailable.Value)
+                buildHudText.text += $"\nItems used: {InteractionCount(NetworkManager.LocalClientId, true)}/{interactionLimit.Value}";
+            confirmLabel.text = ready ? "READY" : confirmationPending ? "CONFIRMING..." : "DONE BUILDING";
+            confirmButton.interactable = buildAvailable.Value && !ready && !confirmationPending && !isLocallyPaused;
+        }
+
+        string BuildStatusText()
+        {
+            var ready = readyPlayers.Contains(NetworkManager.LocalClientId);
+            if (ready && builderCount.Value > 0 && readyPlayers.Count >= builderCount.Value)
+                return "Everyone is ready!\nStarting race...";
+            if (ready)
+                return $"Waiting for other players\n{readyPlayers.Count}/{builderCount.Value} players ready\nRace starts when everyone is ready";
+            if (confirmationPending)
+                return "Confirming you're ready...";
+            return !buildAvailable.Value ? "Waiting for players..."
+                : $"{readyPlayers.Count}/{builderCount.Value} players ready";
         }
 
         void UpdatePauseOverlay(bool paused)
@@ -465,9 +475,11 @@ namespace Projector.Gameplay
         public void ConfirmBuilding()
         {
             if (!IsSpawned || isLocallyPaused || Phase.Value != GamePhase.Building
-                || !buildAvailable.Value || readyPlayers.Contains(NetworkManager.LocalClientId))
+                || !buildAvailable.Value || confirmationPending || readyPlayers.Contains(NetworkManager.LocalClientId))
                 return;
             GameAudio.Click();
+            confirmationPending = true;
+            UpdateBuildHud();
             RequestConfirmBuildingRpc();
         }
 
@@ -505,8 +517,9 @@ namespace Projector.Gameplay
             {
                 case GamePhase.Building:
                     hudText.text = isLocallyPaused ? "PAUSED\nPut your headset on"
-                        : !buildAvailable.Value ? "Waiting for players...\n" + LeaveHint
-                        : $"Confirm in your HUD when done\n{readyPlayers.Count}/{builderCount.Value} players ready\n{LeaveHint}";
+                        : readyPlayers.Contains(NetworkManager.LocalClientId) || confirmationPending || !buildAvailable.Value
+                            ? BuildStatusText() + "\n" + LeaveHint
+                            : $"Press Done building above the table\n{BuildStatusText()}\n{LeaveHint}";
                     if (buildAvailable.Value)
                         GameAudio.PlaySong(GameAudio.Song.BuildPhase);
                     if (Time.time >= nextPreview)
@@ -825,6 +838,7 @@ namespace Projector.Gameplay
         void Apply(GamePhase phase)
         {
             pendingInteractions.Clear();
+            confirmationPending = false;
             UpdateBuildHud();
             var building = phase == GamePhase.Building;
             var racing = phase == GamePhase.Racing;

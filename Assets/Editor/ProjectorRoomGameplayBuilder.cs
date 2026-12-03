@@ -459,7 +459,7 @@ namespace Projector.Editor
             canvas.transform.localPosition = new Vector3(0f, 0f, -0.01f);
             canvas.transform.localRotation = Quaternion.identity;
             canvas.transform.localScale = Vector3.one * 0.0012f;
-            Text text = CreateText("Confirm in your HUD when done", canvas.transform, 130, Color.black, "Status");
+            Text text = CreateText("Press Done building above the table", canvas.transform, 130, Color.black, "Status");
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             text.font = BodyFont;
             SetFullSize(text.rectTransform);
