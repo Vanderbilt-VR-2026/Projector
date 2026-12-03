@@ -35,7 +35,9 @@ namespace Projector.Demo
         static readonly Placement[] PitchCourse =
         {
             new Placement { Prefab = "Plank", Slot = 0, Left = -12.6f, Right = -6.8f, Top = 2.0f },
-            new Placement { Prefab = "Block", Slot = 1, Left = -9.0f, Right = -8.0f, Top = 8.6f },
+            // Lower than the gameplay demo's (8.6), so Jason and its drawing share the shot; still clear of jumps off
+            // the plank below.
+            new Placement { Prefab = "Block", Slot = 1, Left = -9.0f, Right = -8.0f, Top = 6.8f },
             new Placement { Prefab = "Trampoline", Slot = 2, Left = -4.6f, Right = -1.0f, Top = 2.3f },
             new Placement { Prefab = "Stairs", Slot = 2, Left = 9.4f, Right = 12.6f, Top = 3.2f },
             new Placement { Prefab = "Spike Strip", Slot = 0, Left = -11.0f, Right = -10.4f, Top = 2.0f, OnTop = true },
@@ -118,12 +120,14 @@ namespace Projector.Demo
             start = Time.time;
 
             // ---- G08 (0:50): from a seat in the stalls. The devs at the table wave him over.
-            var seat = new Vector3(12.6f, 1.2f, 1.2f);
+            // Well off to the side: the table runs away from the seats, so straight on the devs would hide one another
+            // (and the projector would hide them all).
+            var seat = new Vector3(12.6f, 1.2f, -5.2f);
             var table = Vector3.Lerp(StandingSpot(1), StandingSpot(2), 0.5f) + Vector3.up * 1.3f;
             for (var slot = 1; slot < Cast.Length; slot++)
                 puppets[slot].StandAt(StandingSpot(slot), seat);
-            film.Cut(seat, table + Vector3.up * 0.3f, 40f);
-            film.Move(Vector3.Lerp(seat, table, 0.15f), table + Vector3.up * 0.1f, 30f, 6.8f);
+            film.Cut(seat, table + Vector3.up * 0.2f, 26f);
+            film.Move(Vector3.Lerp(seat, table, 0.12f), table + Vector3.up * 0.1f, 20f, 6.8f);
             StartCoroutine(FadeIn(0.8f));
             yield return Until(52.2f);
             for (var slot = 1; slot < Cast.Length; slot++)
@@ -174,9 +178,12 @@ namespace Projector.Demo
             yield return Until(64f);
             props[Plank].Locked.Value = true;
             StartCoroutine(Release(graham));
-            var blockDrawing = WallPoint(new Vector2(-8.5f, 8.1f));
-            film.Move(Watch(targets[Block].position, beam, across), Vector3.Lerp(targets[Block].position, blockDrawing, 0.45f), 62f, 1.2f);
-            StartCoroutine(Bring(puppets[2], props[Trampoline], targets[Trampoline], 66.4f));
+            var blockDrawing = WallPoint(new Vector2(-8.5f, 6.3f));
+            // Between Jason and the drawing, kept low enough that he isn't pushed into the corner.
+            var blockLook = Vector3.Lerp(puppets[1].Eyes, blockDrawing, 0.4f);
+            blockLook.y = Mathf.Min(blockLook.y, 2.4f);
+            film.Move(Watch(targets[Block].position, beam, across), blockLook, 66f, 1.2f);
+            StartCoroutine(Bring(puppets[2], props[Trampoline], targets[Trampoline], 68.9f));
             yield return Until(64.8f);
             yield return Swell(puppets[1], props[Block], targets[Block]);
             StartCoroutine(Bring(puppets[3], props[HighPlank], targets[HighPlank], 70.2f));
@@ -278,6 +285,8 @@ namespace Projector.Demo
             // The HUD hangs high to clear a headset's tall view; the video's view is shorter, so bring it down.
             if (Game.Current != null && GameField<Canvas>(Game.Current, "buildHud") is Canvas hud && hud.transform.parent == headset)
             {
+                // In the headset it's always there; in the video it only shows when Graham reaches for it (G13).
+                hud.enabled = VideoTime >= 85.4f;
                 var offset = new Vector3(0f, 0.32f, 1f);
                 hud.transform.localPosition = offset;
                 hud.transform.localRotation = Quaternion.LookRotation(offset);
