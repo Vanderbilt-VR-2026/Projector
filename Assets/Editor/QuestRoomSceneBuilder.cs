@@ -247,6 +247,10 @@ namespace Projector.Editor
                 var drape = new GameObject(side.name);
                 drape.transform.SetParent(root.transform);
                 drape.transform.SetPositionAndRotation(new Vector3(x, 0f, side.outerZ), Quaternion.Euler(0f, side.yaw, 0f));
+                // The mesh's front faces its local -z. Turned the other way, the right curtain would show the room its
+                // back (lit from behind, so dark); mirrored, its front faces the audience too.
+                if (side.yaw > 0f)
+                    drape.transform.localScale = new Vector3(1f, 1f, -1f);
                 drape.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var drapeRenderer = drape.AddComponent<MeshRenderer>();
                 drapeRenderer.sharedMaterial = curtain;
