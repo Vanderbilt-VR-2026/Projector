@@ -8,18 +8,15 @@ using Game = Projector.Gameplay.ProjectorGame;
 
 namespace Projector.Demo
 {
-    // Films the pitch's curtain call (2:15-2:50): the five of us in a line on the stage, in front of the closed
-    // curtains. Each steps forward for their line, timed to the voice kit, with its point captioned:
-    //   2:15  W02 Eileen    "We chose shadows..."                    your hands are the level editor
-    //   2:22  X02 Jason     "Everyone builds in the same room..."    same room, same screen
-    //   2:29  Y02 David     "The race runs on the screen..."         you stand still: no motion sickness
-    //   2:36  Z02 Franklin  "Controls light up on your controller..." standalone on Quest 3
-    //   2:43  G22 Kevin    "That concludes our tour..."             everyone waves; the title; fade (2:50)
+    // Films the pitch's curtain call (2:15-2:29): the five of us in a line on the stage, in front of the closed
+    // curtains. Franklin steps forward for his line, then Kevin signs off, timed to the voice kit:
+    //   2:15  Z02 Franklin  "Controls light up on your controller..." standalone on Quest 3 (captioned)
+    //   2:22  G22 Kevin     "That concludes our tour..."             everyone waves; the title; fade (2:29)
     // Editor only: Projector > Record Curtain Call.
     public class CurtainCallDirector : GameplayDemoDirector
     {
         public const float ClipStart = 135f;
-        const float End = 170f;
+        const float End = 149f;
 
         class Bow
         {
@@ -35,11 +32,11 @@ namespace Projector.Demo
         // Left to right as the audience sees them (+z is to the right, looking at the screen).
         static Bow[] Line() => new[]
         {
-            new Bow { Name = "Eileen", Slot = 0, Color = PlayerColors.Get(0), Speaks = 135f, Until = 142f, Caption = "Your hands are the level editor" },
-            new Bow { Name = "Jason", Slot = 1, Color = PlayerColors.Get(1), Speaks = 142f, Until = 149f, Caption = "Same room, same screen" },
-            new Bow { Name = "Kevin", Slot = 0, Color = ExteriorIntroDirector.KevinPink, Speaks = 163f, Until = 170f, Caption = null },
-            new Bow { Name = "David", Slot = 2, Color = PlayerColors.Get(2), Speaks = 149f, Until = 156f, Caption = "You stand still, so nobody gets motion sick" },
-            new Bow { Name = "Franklin", Slot = 3, Color = PlayerColors.Get(3), Speaks = 156f, Until = 163f, Caption = "Standalone on Quest 3" },
+            new Bow { Name = "Eileen", Slot = 0, Color = PlayerColors.Get(0), Speaks = 0f, Until = 0f, Caption = null },
+            new Bow { Name = "Jason", Slot = 1, Color = PlayerColors.Get(1), Speaks = 0f, Until = 0f, Caption = null },
+            new Bow { Name = "Kevin", Slot = 0, Color = ExteriorIntroDirector.KevinPink, Speaks = 142f, Until = 149f, Caption = null },
+            new Bow { Name = "David", Slot = 2, Color = PlayerColors.Get(2), Speaks = 0f, Until = 0f, Caption = null },
+            new Bow { Name = "Franklin", Slot = 3, Color = PlayerColors.Get(3), Speaks = 135f, Until = 142f, Caption = "Standalone on Quest 3" },
         };
 
         const float LineX = -2.5f, CenterZ = 6.7f, Spacing = 1.5f, StepForward = 0.8f;
@@ -85,23 +82,22 @@ namespace Projector.Demo
             }
             start = Time.time;
 
-            // Fade up on the whole line, then in on each speaker.
+            // Fade up on the whole line, then in on Franklin (Eileen, Jason and David stand in the line but don't speak).
             film.Cut(audience + new Vector3(1f, 0.3f, 0f), new Vector3(LineX, 1.2f, CenterZ), 52f);
             StartCoroutine(Fade(0f, 0.5f));
-            foreach (var bow in new[] { line[0], line[1], line[3], line[4] })
-                yield return Speak(bow, audience);
+            yield return Speak(line[4], audience);
 
-            // ---- G22 (2:43): Kevin steps forward; everyone waves the audience goodbye.
+            // ---- G22 (2:22): Kevin steps forward; everyone waves the audience goodbye.
             var kevin = line[2];
             // Close enough that the line fills the frame (further back, the projector's beam hazes it over).
             film.Move(new Vector3(LineX + 5f, 1.5f, CenterZ), new Vector3(LineX, 1.1f, CenterZ), 48f, 2.5f);
             yield return Until(kevin.Speaks + 0.2f);
             yield return kevin.Puppet.WalkTo(kevin.Spot + Vector3.right * StepForward, audience);
             kevin.Puppet.Wave(true);
-            yield return Until(165.6f);
+            yield return Until(144.6f);
             foreach (var bow in line)
                 bow.Puppet.Wave(true);
-            yield return Until(167f);
+            yield return Until(146f);
             film.Caption("Projector");
             yield return Until(End - 1.2f);
             yield return Fade(1f, 1.2f);
