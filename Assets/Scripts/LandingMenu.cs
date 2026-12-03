@@ -45,6 +45,17 @@ public class LandingMenu : MonoBehaviour
         LockMenuToCamera(lobbyMenuRoot);
         LockMenuToCamera(joinMenuRoot);
         LockMenuToCamera(randomGameMenuRoot);
+        StartControlsTutorial();
+    }
+
+    // The lobby is where players first spawn, so the controller tutorial starts here. Steps finished here stay
+    // finished in the projector room.
+    void StartControlsTutorial()
+    {
+        var tutorial = new GameObject("Controls Tutorial").AddComponent<Projector.Gameplay.ControlsTutorial>();
+        tutorial.transform.SetParent(transform, false);
+        if (statusText != null)
+            tutorial.font = statusText.font;
     }
 
     void LockMenuToCamera()

@@ -39,6 +39,8 @@ namespace Projector.Gameplay
         [SerializeField] Scoreboard scoreboard;
         [Tooltip("The instructions in the square of light beside the rope.")]
         [SerializeField] Text hudText;
+        [Tooltip("The rounded sprite the menu buttons use (Unity's built-in UISprite), so the HUD button matches them.")]
+        [SerializeField] Sprite buttonSprite;
         [SerializeField] PullRope rope;
         [Tooltip("Where each player slot stands to watch the wall during the race.")]
         [SerializeField] Transform[] viewingSpots;
@@ -82,6 +84,7 @@ namespace Projector.Gameplay
         bool isLocallyPaused;
         Canvas pauseOverlay;
         Text pauseOverlayText;
+        GameObject raceInstructions;
 
         public bool IsLocallyPaused => isLocallyPaused;
 
@@ -109,6 +112,10 @@ namespace Projector.Gameplay
             }
             CreatePauseOverlay();
             CreateBuildHud();
+            CreateRaceInstructions();
+            var tutorial = new GameObject("Controls Tutorial").AddComponent<ControlsTutorial>();
+            tutorial.transform.SetParent(transform, false);
+            tutorial.font = InstructionFont;
             Apply(Phase.Value);
         }
 
@@ -216,6 +223,39 @@ namespace Projector.Gameplay
             overlayObject.SetActive(false);
         }
 
+        // The font of the rope's instructions (Josefin Sans), so all how-to text reads the same.
+        Font InstructionFont => hudText != null && hudText.font != null ? hudText.font
+            : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+        // How to play, in the upper-left corner of the projected 2D game, drawn in the same ink as the countdown.
+        void CreateRaceInstructions()
+        {
+            raceInstructions = new GameObject("Race Instructions");
+            raceInstructions.transform.SetParent(platforms.transform, false);
+            var canvas = raceInstructions.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            var rect = raceInstructions.GetComponent<RectTransform>();
+            rect.pivot = new Vector2(0f, 1f);
+            rect.sizeDelta = new Vector2(1000f, 200f);
+            raceInstructions.transform.localPosition = new Vector3(capture.LevelMin.x + 0.6f, capture.LevelMax.y - 0.5f, -0.1f);
+            raceInstructions.transform.localScale = Vector3.one * 0.01f;
+
+            var label = new GameObject("Text").AddComponent<Text>();
+            label.transform.SetParent(raceInstructions.transform, false);
+            label.font = InstructionFont;
+            label.fontSize = 90;
+            label.fontStyle = FontStyle.Bold;
+            label.lineSpacing = 1.1f;
+            label.color = new Color(0.12f, 0.11f, 0.1f);
+            label.alignment = TextAnchor.UpperLeft;
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.raycastTarget = false;
+            label.text = "A to jump\nToggle (L) to move";
+            SetFullScreen(label.rectTransform);
+            raceInstructions.SetActive(false);
+        }
+
         // A local, head-relative XR canvas: no collider, prop, or networked scene object is needed.
         void CreateBuildHud()
         {
@@ -224,26 +264,29 @@ namespace Projector.Gameplay
             buildHud.renderMode = RenderMode.WorldSpace;
             buildHud.sortingOrder = 10;
             hudObject.AddComponent<TrackedDeviceGraphicRaycaster>();
-            hudObject.GetComponent<RectTransform>().sizeDelta = new Vector2(600f, 180f);
+            hudObject.GetComponent<RectTransform>().sizeDelta = new Vector2(440f, 150f);
             hudObject.transform.localScale = Vector3.one * 0.001f;
 
-            var panel = new GameObject("Panel").AddComponent<Image>();
-            panel.transform.SetParent(hudObject.transform, false);
-            panel.color = new Color(0.04f, 0.04f, 0.06f, 0.92f);
-            panel.raycastTarget = false;
-            SetFullScreen(panel.rectTransform);
+            // Ready count above the button, outlined so it reads over any background without a panel.
+            buildHudText = CreateHudLabel("Ready Status", hudObject.transform);
+            buildHudText.font = InstructionFont;
+            buildHudText.fontSize = 26;
+            buildHudText.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.8f);
+            SetFullScreen(buildHudText.rectTransform, new Vector2(0f, 0.62f), Vector2.one);
 
-            buildHudText = CreateHudLabel("Ready Status", panel.transform);
-            SetFullScreen(buildHudText.rectTransform, new Vector2(0.03f, 0.55f), new Vector2(0.97f, 0.97f));
-
+            // Same look as the menu buttons: deep red rounded button, white all-caps Josefin Sans label.
             var buttonImage = new GameObject("Confirm Building").AddComponent<Image>();
-            buttonImage.transform.SetParent(panel.transform, false);
-            buttonImage.color = new Color(0.15f, 0.5f, 0.3f);
-            SetFullScreen(buttonImage.rectTransform, new Vector2(0.12f, 0.08f), new Vector2(0.88f, 0.52f));
+            buttonImage.transform.SetParent(hudObject.transform, false);
+            buttonImage.sprite = buttonSprite;
+            buttonImage.type = Image.Type.Sliced;
+            buttonImage.color = new Color(0.42f, 0.11f, 0.08f);
+            SetFullScreen(buttonImage.rectTransform, Vector2.zero, new Vector2(1f, 0.58f));
             confirmButton = buttonImage.gameObject.AddComponent<Button>();
             confirmButton.targetGraphic = buttonImage;
             confirmButton.onClick.AddListener(ConfirmBuilding);
             confirmLabel = CreateHudLabel("Label", buttonImage.transform);
+            confirmLabel.font = InstructionFont;
+            confirmLabel.fontSize = 36;
             SetFullScreen(confirmLabel.rectTransform);
             UpdateBuildHud();
         }
@@ -272,9 +315,11 @@ namespace Projector.Gameplay
                 {
                     buildHud.worldCamera = camera;
                     buildHud.transform.SetParent(camera.transform, false);
-                    // Keep confirmation in the upper view, clear of the central item-placement area.
-                    buildHud.transform.localPosition = new Vector3(0f, 0.2f, 1f);
-                    buildHud.transform.localRotation = Quaternion.identity;
+                    // Pinned to the top middle of the view, clear of the central item-placement area,
+                    // and tilted down to face the eye so it reads square-on.
+                    var offset = new Vector3(0f, 0.65f, 1f);
+                    buildHud.transform.localPosition = offset;
+                    buildHud.transform.localRotation = Quaternion.LookRotation(offset);
                 }
             }
             buildHud.gameObject.SetActive(Phase.Value == GamePhase.Building && !isLocallyPaused
@@ -282,7 +327,7 @@ namespace Projector.Gameplay
             var ready = readyPlayers.Contains(NetworkManager.LocalClientId);
             buildHudText.text = !buildAvailable.Value ? "Waiting for players..."
                 : $"{readyPlayers.Count}/{builderCount.Value} players ready";
-            confirmLabel.text = ready ? "Confirmed - waiting for others" : "Done building";
+            confirmLabel.text = ready ? "CONFIRMED - WAITING" : "DONE BUILDING";
             confirmButton.interactable = buildAvailable.Value && !ready && !isLocallyPaused;
         }
 
@@ -724,6 +769,8 @@ namespace Projector.Gameplay
                 platforms.ClearLevel();
             platforms.SetPreviewVisible(building);
             scoreboard.gameObject.SetActive(results);
+            if (raceInstructions != null)
+                raceInstructions.SetActive(racing);
 
             // Items are movable only during building, and the thumbstick drives the runner during the race.
             foreach (var prop in FindObjectsByType<NetworkProp>(FindObjectsSortMode.None))

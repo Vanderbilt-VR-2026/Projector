@@ -293,12 +293,16 @@ namespace Projector.Editor
         {
             EnsureFolder(folder);
             string path = folder + "/" + name + ".mat";
+            // Its own flat glow shader: the projector beam's shader only lights inside the beam's cone.
+            Shader shader = Shader.Find("Projector/Soft Glow");
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (material == null)
             {
-                material = new Material(Shader.Find("Projector/Projector Beam"));
+                material = new Material(shader);
                 AssetDatabase.CreateAsset(material, path);
             }
+            else if (material.shader != shader)
+                material.shader = shader;
             material.SetColor("_Tint", tint);
             material.SetFloat("_Intensity", intensity);
             EditorUtility.SetDirty(material);
