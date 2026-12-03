@@ -317,7 +317,7 @@ namespace Projector.Gameplay
                     buildHud.transform.SetParent(camera.transform, false);
                     // Pinned to the top middle of the view, clear of the central item-placement area,
                     // and tilted down to face the eye so it reads square-on.
-                    var offset = new Vector3(0f, 0.4f, 1f);
+                    var offset = new Vector3(0f, 0.65f, 1f);
                     buildHud.transform.localPosition = offset;
                     buildHud.transform.localRotation = Quaternion.LookRotation(offset);
                 }
