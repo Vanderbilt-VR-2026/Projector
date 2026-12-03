@@ -295,7 +295,7 @@ namespace Projector.Demo
             if (Game.Current != null && GameField<Canvas>(Game.Current, "buildHud") is Canvas hud && hud.transform.parent == headset)
             {
                 // In the headset it's always there; in the video it only shows when Graham reaches for it (G13).
-                hud.enabled = VideoTime >= 85.4f;
+                hud.enabled = VideoTime >= 85.4f && VideoTime < 90f;
                 var offset = new Vector3(0f, 0.32f, 1f);
                 hud.transform.localPosition = offset;
                 hud.transform.localRotation = Quaternion.LookRotation(offset);

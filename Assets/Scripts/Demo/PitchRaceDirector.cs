@@ -32,7 +32,7 @@ namespace Projector.Demo
 
         static readonly FieldInfo StartTimeField = typeof(RaceManager).GetField("startTime", BindingFlags.Instance | BindingFlags.NonPublic);
 
-        RunnerController franklin;
+        protected RunnerController franklin;
         bool franklinHit, coinTaken;
 
         protected override IEnumerator Run()
@@ -136,7 +136,14 @@ namespace Projector.Demo
                 }
             }
             Debug.Log($"[PitchRace] 2:00 is frame {film.FramesSaved}");
+            yield return AfterRace();
             Finish();
+        }
+
+        // What follows the race in the same take (the results scene carries on from here).
+        protected virtual IEnumerator AfterRace()
+        {
+            yield break;
         }
 
         IEnumerator LogFrameAt(float videoTime)
@@ -146,7 +153,7 @@ namespace Projector.Demo
         }
 
         // Graham's place in the audience: just behind his friends, eyes on the screen.
-        (Vector3 position, Vector3 look) Audience()
+        protected (Vector3 position, Vector3 look) Audience()
         {
             var screen = ScreenCenter();
             var middle = Vector3.Lerp(ViewingSpot(1), ViewingSpot(3), 0.5f);
