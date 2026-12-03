@@ -15,8 +15,9 @@ namespace Projector.EditorTools.Demo
     //   Projector > Record Pitch Stage     Graham's eyes building the level with the team    -> Builds/Demo/stage
     //   Projector > Record Pitch Race      the race on the team's level, Graham watching     -> Builds/Demo/race
     //   Projector > Record Pitch Results   the race again, then results, the rope, curtains -> Builds/Demo/results
+    //   Projector > Record Curtain Call    the five of us on stage, one line each           -> Builds/Demo/curtain
     // From a shell:
-    //   Unity -batchmode -projectPath . -executeMethod Projector.EditorTools.Demo.GameplayDemoRecorder.RecordFromCommandLine [-demoMode exterior|team|lobby|stage|race|results] [-demoOutput <folder>]
+    //   Unity -batchmode -projectPath . -executeMethod Projector.EditorTools.Demo.GameplayDemoRecorder.RecordFromCommandLine [-demoMode exterior|team|lobby|stage|race|results|curtain] [-demoOutput <folder>]
     // Nothing here ships: the directors are compiled into the editor only, and only start when this asks for them.
     [InitializeOnLoad]
     public static class GameplayDemoRecorder
@@ -32,6 +33,7 @@ namespace Projector.EditorTools.Demo
         const string Stage = "stage";
         const string Race = "race";
         const string Results = "results";
+        const string Curtain = "curtain";
         const string LobbyScene = "Assets/Scenes/LandingMenu.unity";
 
         static GameplayDemoRecorder()
@@ -59,6 +61,9 @@ namespace Projector.EditorTools.Demo
 
         [MenuItem("Projector/Record Pitch Results")]
         public static void RecordResultsFromMenu() => Begin(Results, DefaultOutput(Results), exitWhenDone: false);
+
+        [MenuItem("Projector/Record Curtain Call")]
+        public static void RecordCurtainFromMenu() => Begin(Curtain, DefaultOutput(Curtain), exitWhenDone: false);
 
         public static void RecordFromCommandLine()
         {
@@ -102,7 +107,13 @@ namespace Projector.EditorTools.Demo
             var output = SessionState.GetString(OutputKey, DefaultOutput(mode));
             if (change == PlayModeStateChange.EnteredPlayMode)
             {
-                if (mode == Results)
+                if (mode == Curtain)
+                {
+                    var director = new GameObject("Curtain Call").AddComponent<CurtainCallDirector>();
+                    director.OutputFolder = output;
+                    director.Finished += () => EditorApplication.ExitPlaymode();
+                }
+                else if (mode == Results)
                 {
                     var director = new GameObject("Pitch Results").AddComponent<PitchResultsDirector>();
                     director.OutputFolder = output;
