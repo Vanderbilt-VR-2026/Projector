@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.UI;
 
 namespace Projector.Demo
 {
@@ -36,6 +37,40 @@ namespace Projector.Demo
         public readonly List<Panel> Panels = new List<Panel>();
         public Color Gutter = new Color(0.04f, 0.04f, 0.06f);
         const int Border = 8;
+
+        Text caption;
+
+        // A line of text across the bottom of the picture, in the game's instruction font (null or "" hides it).
+        public void Caption(string text)
+        {
+            if (caption == null)
+            {
+                var canvas = new GameObject("Demo Captions").AddComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                canvas.worldCamera = Camera;
+                canvas.planeDistance = Camera.nearClipPlane + 0.02f;
+                var scaler = canvas.gameObject.AddComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(Width, Height);
+                caption = new GameObject("Caption").AddComponent<Text>();
+                caption.transform.SetParent(canvas.transform, false);
+                caption.font = UnityEditor.AssetDatabase.LoadAssetAtPath<Font>("Assets/Art/Fonts/JosefinSans-Regular.ttf");
+                caption.fontSize = 72;
+                caption.alignment = TextAnchor.MiddleCenter;
+                caption.color = Color.white;
+                var outline = caption.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+                outline.effectDistance = new Vector2(3f, -3f);
+                var rect = caption.rectTransform;
+                rect.anchorMin = new Vector2(0f, 0f);
+                rect.anchorMax = new Vector2(1f, 0f);
+                rect.pivot = new Vector2(0.5f, 0f);
+                rect.sizeDelta = new Vector2(0f, 140f);
+                rect.anchoredPosition = new Vector2(0f, 70f);
+            }
+            caption.text = text ?? "";
+            caption.enabled = !string.IsNullOrEmpty(text);
+        }
 
         RenderTexture frame;
         Texture2D readback;

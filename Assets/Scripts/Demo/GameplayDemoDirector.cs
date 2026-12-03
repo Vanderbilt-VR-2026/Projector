@@ -24,12 +24,16 @@ namespace Projector.Demo
     {
         static readonly string[] Names = { "Ava", "Ben", "Cleo", "Dev" };
 
+        // Who plays, by slot.
+        protected virtual string[] PlayerNames => Names;
+
         public string OutputFolder;
         public event Action Finished;
+        protected void Finish() => Finished?.Invoke();
 
         // A prop to hang in the beam: its drawing should span level x from Left to Right with its top at Top
         // (or, for a coin, be centered on (Left, Top)).
-        struct Placement
+        protected struct Placement
         {
             public string Prefab;
             public int Slot;
@@ -52,12 +56,12 @@ namespace Projector.Demo
             new Placement { Prefab = "Coin", Slot = 3, Left = 5.2f, Right = 5.2f, Top = 4.6f },
         };
 
-        ProjectionCapture capture;
-        RaceManager race;
-        DemoFilm film;
-        readonly List<DemoPuppet> puppets = new List<DemoPuppet>();
+        protected ProjectionCapture capture;
+        protected RaceManager race;
+        protected DemoFilm film;
+        protected readonly List<DemoPuppet> puppets = new List<DemoPuppet>();
 
-        void Start()
+        protected virtual void Start()
         {
             film = gameObject.AddComponent<DemoFilm>();
             film.OutputFolder = OutputFolder;
@@ -68,7 +72,7 @@ namespace Projector.Demo
 
         void Move(Vector3 position, Vector3 lookAt, float fov, float seconds) => film.Move(position, lookAt, fov, seconds);
 
-        IEnumerator Run()
+        protected virtual IEnumerator Run()
         {
             while (Game.Current == null || !Game.Current.IsSpawned || RaceManager.Current == null
                    || Game.Current.Phase.Value != GamePhase.Building)
@@ -171,7 +175,7 @@ namespace Projector.Demo
             Finished?.Invoke();
         }
 
-        IEnumerator Seconds(float seconds)
+        protected IEnumerator Seconds(float seconds)
         {
             var end = Time.time + seconds;
             while (Time.time < end)
@@ -180,7 +184,7 @@ namespace Projector.Demo
 
         // ---------------------------------------------------------------- props
 
-        NetworkProp SpawnProp(string prefabName, Vector3 position)
+        protected NetworkProp SpawnProp(string prefabName, Vector3 position)
         {
             var prefab = Resources.Load<GameObject>("NetworkPrefabs/ItemMocks/" + prefabName);
             var instance = Instantiate(prefab, position, Quaternion.identity);
@@ -191,7 +195,7 @@ namespace Projector.Demo
 
         // Finds the pose that draws the prop where the course wants it, by drawing it and correcting: its distance
         // from the lens sets its size on the wall, and sliding it across the beam moves its drawing.
-        Pose Solve(Transform prop, Placement placement)
+        protected Pose Solve(Transform prop, Placement placement)
         {
             var home = new Pose(prop.position, prop.rotation);
             var coin = placement.Left == placement.Right;
@@ -238,14 +242,14 @@ namespace Projector.Demo
         }
 
         // Where a point of the level lands on the wall, in world space.
-        Vector3 WallPoint(Vector2 level)
+        protected Vector3 WallPoint(Vector2 level)
         {
             var u = (level.x - capture.LevelMin.x) / (capture.LevelMax.x - capture.LevelMin.x);
             var v = (level.y - capture.LevelMin.y) / (capture.LevelMax.y - capture.LevelMin.y);
             return new Vector3(capture.WallX, capture.Screen.yMin + v * capture.Screen.height, capture.Screen.xMin + u * capture.Screen.width);
         }
 
-        Vector3 ScreenCenter() => new Vector3(capture.WallX, capture.Screen.center.y, capture.Screen.center.x);
+        protected Vector3 ScreenCenter() => new Vector3(capture.WallX, capture.Screen.center.y, capture.Screen.center.x);
 
         // A bot walks to the table, picks the prop up, carries it to its spot in the beam, holds it steady until it
         // locks (the prop warms to yellow on the way), and lets go.
@@ -279,19 +283,19 @@ namespace Projector.Demo
             puppet.Busy = false;
         }
 
-        static Vector3 Flat(Vector3 v)
+        protected static Vector3 Flat(Vector3 v)
         {
             v.y = 0f;
             return v;
         }
 
-        Vector3 StandingSpot(int slot)
+        protected Vector3 StandingSpot(int slot)
         {
             var point = PlayerSpawner.Current != null ? PlayerSpawner.Current.SpawnPoint(slot).position : new Vector3((slot - 1.5f) * 0.8f, 0f, -0.4f);
             return new Vector3(point.x, 0f, point.z);
         }
 
-        Vector3 ViewingSpot(int slot)
+        protected Vector3 ViewingSpot(int slot)
         {
             var lens = capture.transform.position;
             return new Vector3(lens.x + 1.4f + (slot % 2) * 0.5f, 0f, ScreenCenter().z - 1.5f + slot * 0.8f);
@@ -299,13 +303,13 @@ namespace Projector.Demo
 
         // ---------------------------------------------------------------- race
 
-        void SpawnBotRunners()
+        protected void SpawnBotRunners()
         {
             var prefab = Resources.Load<NetworkObject>("NetworkPrefabs/Runner");
             var hostRunner = FindObjectsByType<RunnerController>(FindObjectsSortMode.None).FirstOrDefault();
             if (hostRunner != null)
                 MakeBot(hostRunner, 0);
-            for (var slot = 1; slot < Names.Length; slot++)
+            for (var slot = 1; slot < PlayerNames.Length; slot++)
             {
                 var runner = Instantiate(prefab, race.StartPoint(slot), Quaternion.identity);
                 runner.GetComponent<PlayerIdentity>().Slot.Value = slot;
@@ -314,28 +318,28 @@ namespace Projector.Demo
             }
         }
 
-        void MakeBot(RunnerController runner, int slot)
+        protected void MakeBot(RunnerController runner, int slot)
         {
-            runner.GetComponent<PlayerIdentity>().DisplayName.Value = Names[slot];
+            runner.GetComponent<PlayerIdentity>().DisplayName.Value = PlayerNames[slot];
             var brain = new RunnerBot(slot, race);
             runner.BotInput = brain.Think;
         }
 
         // ---------------------------------------------------------------- staying unpaused
 
-        void KeepPlaying()
+        protected void KeepPlaying()
         {
             // The editor has no headset to put on; never let the game pause for one.
             Game.Current.SetLocalHeadsetAvailable(true);
         }
 
-        void HideTutorials()
+        protected void HideTutorials()
         {
             foreach (var tutorial in FindObjectsByType<ControlsTutorial>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 tutorial.gameObject.SetActive(false);
         }
 
-        void Update()
+        protected virtual void Update()
         {
             if (Game.Current != null && Game.Current.IsSpawned && Game.Current.IsLocallyPaused)
                 KeepPlaying();

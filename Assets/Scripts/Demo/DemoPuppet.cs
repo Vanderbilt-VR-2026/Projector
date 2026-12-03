@@ -21,6 +21,7 @@ namespace Projector.Demo
         // Grows the name above the head, for shots where it would otherwise be too small to read.
         public float LabelScale = 1f;
         Vector3 labelSize = Vector3.one;
+        readonly GameObject root;
         readonly Transform head, body, leftHand, rightHand, label;
         Vector3 standing;
         Vector3 lookAt;
@@ -47,7 +48,7 @@ namespace Projector.Demo
         {
             Slot = slot;
             var prefab = Resources.Load<GameObject>("NetworkPrefabs/Player Avatar");
-            var root = Object.Instantiate(prefab);
+            root = Object.Instantiate(prefab);
             root.SetActive(false);
             root.name = "Demo Player " + name;
 
@@ -106,6 +107,8 @@ namespace Projector.Demo
         }
 
         public void LookAt(Vector3 point) => lookAt = point;
+
+        public void SetVisible(bool visible) => root.SetActive(visible);
 
         // Turns this puppet into the camera's own hands: hides everything else and follows the eyes from then on
         // (call Follow every frame, after the camera moves).
