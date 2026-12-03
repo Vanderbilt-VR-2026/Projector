@@ -22,6 +22,7 @@ namespace Projector.Demo
         public float Drift = 0.03f;
 
         public Camera Camera { get; private set; }
+        public int FramesSaved => frameIndex;
         // Called each frame once the camera is placed, before it renders (for things that follow the camera).
         public event System.Action BeforeRender;
 

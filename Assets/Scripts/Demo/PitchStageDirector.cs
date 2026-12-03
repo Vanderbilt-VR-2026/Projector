@@ -29,10 +29,10 @@ namespace Projector.Demo
         static readonly string[] Cast = { "Graham", "Jason", "David", "Franklin" };
         protected override string[] PlayerNames => Cast;
 
-        const int Plank = 0, Block = 1, Trampoline = 2, Stairs = 3, Spikes = 4, HighCoin = 5, HighPlank = 6, LowCoin = 7;
+        protected const int Plank = 0, Block = 1, Trampoline = 2, Stairs = 3, Spikes = 4, HighCoin = 5, HighPlank = 6, LowCoin = 7;
 
         // The gameplay demo's course, dealt out to the cast.
-        static readonly Placement[] PitchCourse =
+        protected static readonly Placement[] PitchCourse =
         {
             new Placement { Prefab = "Plank", Slot = 0, Left = -12.6f, Right = -6.8f, Top = 2.0f },
             // Lower than the gameplay demo's (8.6), so Jason and its drawing share the shot; still clear of jumps off
@@ -50,15 +50,18 @@ namespace Projector.Demo
         static readonly MethodInfo SetTintMethod = typeof(NetworkProp).GetMethod("SetTint", Hidden);
         static readonly Regex ReadyCount = new Regex(@"\d+/\d+ players ready");
 
-        readonly NetworkProp[] props = new NetworkProp[PitchCourse.Length];
-        readonly Pose[] targets = new Pose[PitchCourse.Length];
-        DemoPuppet graham;
+        protected readonly NetworkProp[] props = new NetworkProp[PitchCourse.Length];
+        protected readonly Pose[] targets = new Pose[PitchCourse.Length];
+        protected DemoPuppet graham;
         Transform headset;
-        Vector3 lens;
+        protected Vector3 lens;
         Color slotZeroColor;
-        float start;
-        int ready;
-        bool grahamConfirmed;
+        protected float start;
+        protected int ready;
+        protected bool grahamConfirmed;
+
+        // Where this clip starts in the finished video.
+        protected virtual float ClipFrom => ClipStart;
 
         protected override void Start()
         {
@@ -70,15 +73,16 @@ namespace Projector.Demo
 
         void OnDestroy() => PlayerColors.All[0] = slotZeroColor;
 
-        float VideoTime => ClipStart + Time.time - start;
+        protected float VideoTime => ClipFrom + Time.time - start;
 
-        IEnumerator Until(float videoTime)
+        protected IEnumerator Until(float videoTime)
         {
             while (VideoTime < videoTime)
                 yield return null;
         }
 
-        protected override IEnumerator Run()
+        // The room, the cast and the course's props on the table; the clip's clock starts at the end.
+        protected IEnumerator SetUp()
         {
             while (Game.Current == null || !Game.Current.IsSpawned || RaceManager.Current == null
                    || Game.Current.Phase.Value != GamePhase.Building)
@@ -86,7 +90,6 @@ namespace Projector.Demo
             for (var i = 0; i < 10; i++)
                 yield return null;
 
-            var game = Game.Current;
             race = RaceManager.Current;
             capture = FindFirstObjectByType<ProjectionCapture>();
             lens = capture.transform.position;
@@ -118,6 +121,12 @@ namespace Projector.Demo
             }
             yield return null;
             start = Time.time;
+        }
+
+        protected override IEnumerator Run()
+        {
+            yield return SetUp();
+            var game = Game.Current;
 
             // ---- G08 (0:50): from a seat in the stalls. The devs at the table wave him over.
             // Well off to the side: the table runs away from the seats, so straight on the devs would hide one another
@@ -254,14 +263,14 @@ namespace Projector.Demo
         }
 
         // Where Graham stands to watch someone else's prop: back along the beam and off to the side.
-        static Vector3 Watch(Vector3 prop, Vector3 beam, Vector3 across)
+        protected static Vector3 Watch(Vector3 prop, Vector3 beam, Vector3 across)
         {
             var eye = prop - Flat(beam).normalized * 0.9f + across * 1.3f;
             eye.y = 1.62f;
             return eye;
         }
 
-        IEnumerator FadeIn(float seconds)
+        protected IEnumerator FadeIn(float seconds)
         {
             for (var t = 0f; t < seconds; t += Time.deltaTime)
             {
@@ -302,7 +311,7 @@ namespace Projector.Demo
                 label.text = "CONFIRMED - WAITING";
         }
 
-        static T GameField<T>(Game game, string name) where T : class
+        protected static T GameField<T>(Game game, string name) where T : class
             => typeof(Game).GetField(name, Hidden)?.GetValue(game) as T;
 
         protected override void Update()

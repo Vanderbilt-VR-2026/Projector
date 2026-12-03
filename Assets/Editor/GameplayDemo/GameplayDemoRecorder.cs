@@ -13,8 +13,9 @@ namespace Projector.EditorTools.Demo
     //   Projector > Record Exterior Intro  Graham's welcome outside the picture house       -> Builds/Demo/exterior
     //   Projector > Record Lobby Tour      Graham's eyes at the concessions stand, hosting  -> Builds/Demo/lobby
     //   Projector > Record Pitch Stage     Graham's eyes building the level with the team    -> Builds/Demo/stage
+    //   Projector > Record Pitch Race      the race on the team's level, Graham watching     -> Builds/Demo/race
     // From a shell:
-    //   Unity -batchmode -projectPath . -executeMethod Projector.EditorTools.Demo.GameplayDemoRecorder.RecordFromCommandLine [-demoMode exterior|team|lobby|stage] [-demoOutput <folder>]
+    //   Unity -batchmode -projectPath . -executeMethod Projector.EditorTools.Demo.GameplayDemoRecorder.RecordFromCommandLine [-demoMode exterior|team|lobby|stage|race] [-demoOutput <folder>]
     // Nothing here ships: the directors are compiled into the editor only, and only start when this asks for them.
     [InitializeOnLoad]
     public static class GameplayDemoRecorder
@@ -28,6 +29,7 @@ namespace Projector.EditorTools.Demo
         const string Team = "team";
         const string Lobby = "lobby";
         const string Stage = "stage";
+        const string Race = "race";
         const string LobbyScene = "Assets/Scenes/LandingMenu.unity";
 
         static GameplayDemoRecorder()
@@ -49,6 +51,9 @@ namespace Projector.EditorTools.Demo
 
         [MenuItem("Projector/Record Pitch Stage")]
         public static void RecordStageFromMenu() => Begin(Stage, DefaultOutput(Stage), exitWhenDone: false);
+
+        [MenuItem("Projector/Record Pitch Race")]
+        public static void RecordRaceFromMenu() => Begin(Race, DefaultOutput(Race), exitWhenDone: false);
 
         public static void RecordFromCommandLine()
         {
@@ -92,7 +97,13 @@ namespace Projector.EditorTools.Demo
             var output = SessionState.GetString(OutputKey, DefaultOutput(mode));
             if (change == PlayModeStateChange.EnteredPlayMode)
             {
-                if (mode == Stage)
+                if (mode == Race)
+                {
+                    var director = new GameObject("Pitch Race").AddComponent<PitchRaceDirector>();
+                    director.OutputFolder = output;
+                    director.Finished += () => EditorApplication.ExitPlaymode();
+                }
+                else if (mode == Stage)
                 {
                     var director = new GameObject("Pitch Stage").AddComponent<PitchStageDirector>();
                     director.OutputFolder = output;
