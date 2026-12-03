@@ -46,6 +46,9 @@ namespace Projector.Gameplay
         float heldStillSeconds;
         bool carried;
         ulong lastPlayerOwner;
+        bool grabRequestPending;
+        Vector3 beforeGrabPosition;
+        Quaternion beforeGrabRotation;
 
         void Awake()
         {
@@ -79,6 +82,8 @@ namespace Projector.Gameplay
 
         public override void OnNetworkDespawn()
         {
+            if (ProjectorGame.Current != null)
+                ProjectorGame.Current.EndLocalInteractionRequest(this);
             Props.Remove(this);
             if (NetworkManager != null)
                 NetworkManager.OnClientDisconnectCallback -= OnOwnerDisconnected;
@@ -125,7 +130,8 @@ namespace Projector.Gameplay
                 Freeze();
         }
 
-        void ApplyGrabbable() => grab.enabled = grabAllowed && !Locked.Value && !Committed.Value;
+        void ApplyGrabbable() => grab.enabled = grabAllowed && !Locked.Value && !Committed.Value
+            && (ProjectorGame.Current == null || ProjectorGame.Current.CanInteractLocally(this));
 
         // The host's final pose survives ownership changes, late packets and late joiners.
         public void CommitPlacement()
@@ -162,12 +168,44 @@ namespace Projector.Gameplay
 
         void OnGrabbed(SelectEnterEventArgs args)
         {
-            RequestGrabRpc();
-            GameAudio.Thunk(pickingUp: true);
+            beforeGrabPosition = transform.position;
+            beforeGrabRotation = transform.rotation;
+            if (ProjectorGame.Current == null || !ProjectorGame.Current.CanInteractLocally(this))
+            {
+                CancelRejectedGrab();
+                return;
+            }
+            ProjectorGame.Current.BeginLocalInteraction(this);
+            grabRequestPending = true;
             carried = false;
             lastValidPosition = transform.position;
             lastValidRotation = transform.rotation;
             RestartHold();
+            RequestGrabRpc();
+            GameAudio.Thunk(pickingUp: true);
+        }
+
+        void CancelRejectedGrab()
+        {
+            if (grab.isSelected && grab.interactionManager != null)
+                grab.interactionManager.CancelInteractableSelection((IXRSelectInteractable)grab);
+            transform.SetPositionAndRotation(beforeGrabPosition, beforeGrabRotation);
+            body.position = beforeGrabPosition;
+            body.rotation = beforeGrabRotation;
+            Freeze();
+        }
+
+        [Rpc(SendTo.Everyone)]
+        void GrabResultRpc(ulong playerId, bool accepted)
+        {
+            if (NetworkManager.LocalClientId != playerId)
+                return;
+            grabRequestPending = false;
+            if (ProjectorGame.Current != null)
+                ProjectorGame.Current.EndLocalInteractionRequest(this);
+            if (!accepted)
+                CancelRejectedGrab();
+            ApplyGrabbable();
         }
 
         void OnReleased(SelectExitEventArgs args)
@@ -188,7 +226,10 @@ namespace Projector.Gameplay
 
         void Update()
         {
-            if (!IsSpawned || Locked.Value || !grab.isSelected)
+            if (!IsSpawned)
+                return;
+            ApplyGrabbable();
+            if (Locked.Value || !grab.isSelected || grabRequestPending)
                 return;
 
             var moved = Vector3.Distance(transform.position, holdPosition) > positionLeeway
@@ -287,14 +328,18 @@ namespace Projector.Gameplay
         [Rpc(SendTo.Server)]
         void RequestGrabRpc(RpcParams rpcParams = default)
         {
-            if (Committed.Value || Locked.Value || ProjectorGame.Current == null ||
-                ProjectorGame.Current.Phase.Value != GamePhase.Building)
-                return;
             var sender = rpcParams.Receive.SenderClientId;
+            if (Committed.Value || Locked.Value || ProjectorGame.Current == null ||
+                !ProjectorGame.Current.TryRecordInteraction(sender, this))
+            {
+                GrabResultRpc(sender, false);
+                return;
+            }
             if (NetworkObject.OwnerClientId != sender)
                 NetworkObject.ChangeOwnership(sender);
             lastPlayerOwner = sender;
             HasBeenInteractedWith.Value = true;
+            GrabResultRpc(sender, true);
         }
 
         [Rpc(SendTo.Server)]

@@ -31,6 +31,20 @@ namespace Projector.Gameplay
     // What a pull does right now is written in the square of light beside the rope.
     public class ProjectorGame : NetworkBehaviour
     {
+        struct ItemInteraction : INetworkSerializable, System.IEquatable<ItemInteraction>
+        {
+            public ulong PlayerId;
+            public ulong ItemId;
+
+            public bool Equals(ItemInteraction other) => PlayerId == other.PlayerId && ItemId == other.ItemId;
+
+            public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
+            {
+                serializer.SerializeValue(ref PlayerId);
+                serializer.SerializeValue(ref ItemId);
+            }
+        }
+
         const float PreviewInterval = 0.1f;
 
         [SerializeField] ProjectionCapture capture;
@@ -58,6 +72,8 @@ namespace Projector.Gameplay
         readonly Dictionary<GameObject, int> gameSpawnCounts = new Dictionary<GameObject, int>();
         int itemSeed;
         int roundNumber;
+        bool IsStarterRound => roundNumber <= Mathf.Clamp(starterRounds, 1, 2);
+        int ItemsPerPlayer => IsStarterRound ? 2 : 1;
 
         public static ProjectorGame Current { get; private set; }
 
@@ -65,12 +81,61 @@ namespace Projector.Gameplay
         readonly NetworkVariable<bool> buildAvailable = new NetworkVariable<bool>();
         readonly NetworkVariable<int> builderCount = new NetworkVariable<int>();
         NetworkList<ulong> readyPlayers;
+        NetworkList<ItemInteraction> itemInteractions;
+        readonly NetworkVariable<int> interactionLimit = new NetworkVariable<int>();
+        readonly HashSet<ulong> pendingInteractions = new HashSet<ulong>();
         Canvas buildHud;
         Text buildHudText;
         Text confirmLabel;
         Button confirmButton;
 
-        void Awake() => readyPlayers = new NetworkList<ulong>();
+        void Awake()
+        {
+            readyPlayers = new NetworkList<ulong>();
+            itemInteractions = new NetworkList<ItemInteraction>();
+        }
+
+        int InteractionCount(ulong playerId, bool includePending = false)
+        {
+            var count = 0;
+            foreach (var interaction in itemInteractions)
+                if (interaction.PlayerId == playerId)
+                    count++;
+            if (includePending)
+                foreach (var itemId in pendingInteractions)
+                    if (!itemInteractions.Contains(new ItemInteraction { PlayerId = playerId, ItemId = itemId }))
+                        count++;
+            return count;
+        }
+
+        public bool CanInteractLocally(NetworkProp prop)
+        {
+            if (!IsSpawned || !buildAvailable.Value || isLocallyPaused || Phase.Value != GamePhase.Building)
+                return false;
+            var playerId = NetworkManager.LocalClientId;
+            return itemInteractions.Contains(new ItemInteraction { PlayerId = playerId, ItemId = prop.NetworkObjectId })
+                || pendingInteractions.Contains(prop.NetworkObjectId)
+                || InteractionCount(playerId, true) < interactionLimit.Value;
+        }
+
+        public void BeginLocalInteraction(NetworkProp prop) => pendingInteractions.Add(prop.NetworkObjectId);
+        public void EndLocalInteractionRequest(NetworkProp prop) => pendingInteractions.Remove(prop.NetworkObjectId);
+
+        // Only the server records successful grabs. Releasing, resetting or losing ownership never refunds one.
+        public bool TryRecordInteraction(ulong playerId, NetworkProp prop)
+        {
+            if (!IsServer || !buildAvailable.Value || Phase.Value != GamePhase.Building
+                || prop.Committed.Value || !generatedItems.Contains(prop.gameObject)
+                || !NetworkManager.ConnectedClientsIds.Contains(playerId))
+                return false;
+            var interaction = new ItemInteraction { PlayerId = playerId, ItemId = prop.NetworkObjectId };
+            if (itemInteractions.Contains(interaction))
+                return true;
+            if (InteractionCount(playerId) >= interactionLimit.Value)
+                return false;
+            itemInteractions.Add(interaction);
+            return true;
+        }
         const float SecondPullSeconds = 2.5f;
         const string LeaveHint = "Pull twice to leave";
 
@@ -281,7 +346,7 @@ namespace Projector.Gameplay
                 && buildHud.worldCamera != null);
             var ready = readyPlayers.Contains(NetworkManager.LocalClientId);
             buildHudText.text = !buildAvailable.Value ? "Waiting for players..."
-                : $"{readyPlayers.Count}/{builderCount.Value} players ready";
+                : $"{readyPlayers.Count}/{builderCount.Value} players ready\nItems used: {InteractionCount(NetworkManager.LocalClientId, true)}/{interactionLimit.Value}";
             confirmLabel.text = ready ? "Confirmed - waiting for others" : "Done building";
             confirmButton.interactable = buildAvailable.Value && !ready && !isLocallyPaused;
         }
@@ -483,6 +548,9 @@ namespace Projector.Gameplay
             itemSeed = UnityEngine.Random.Range(int.MinValue, int.MaxValue);
             var playerCount = NetworkManager.ConnectedClientsIds.Count;
             buildAvailable.Value = false;
+            itemInteractions.Clear();
+            // Use the same per-player allowance as spawning, including games with fewer than four players.
+            interactionLimit.Value = ItemsPerPlayer;
             readyPlayers.Clear();
             builderCount.Value = playerCount;
             Debug.Log($"Starting round {roundNumber} with {playerCount} connected player(s) and {itemPrefabs?.Length ?? 0} item prefab reference(s).", this);
@@ -506,8 +574,8 @@ namespace Projector.Gameplay
 
             var clientIds = NetworkManager.ConnectedClientsIds.OrderBy(id => id).ToArray();
             var playerCount = clientIds.Length;
-            var isStarterRound = roundNumber <= Mathf.Clamp(starterRounds, 1, 2);
-            var itemsPerPlayer = isStarterRound ? 2 : 1;
+            var isStarterRound = IsStarterRound;
+            var itemsPerPlayer = ItemsPerPlayer;
             var order = new List<int>(itemPrefabs.Length);
             var seenPrefabs = new HashSet<GameObject>();
             for (var i = 0; i < itemPrefabs.Length; i++)
@@ -711,6 +779,7 @@ namespace Projector.Gameplay
         // Local presentation for each phase.
         void Apply(GamePhase phase)
         {
+            pendingInteractions.Clear();
             UpdateBuildHud();
             var building = phase == GamePhase.Building;
             var racing = phase == GamePhase.Racing;
