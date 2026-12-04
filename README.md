@@ -52,6 +52,7 @@ The most recent APK is at [`docs/Projector.apk`](https://github.com/Vanderbilt-V
 The Sprint 2 video can be found [here](https://github.com/Vanderbilt-VR-2026/Projector/blob/main/docs/VR-SPRINT2.mov).
 The Sprint 3 demo video can be found [here](https://github.com/Vanderbilt-VR-2026/Projector/blob/main/docs/VR-SPRINT3.mov).
 The Sprint 4 demo video can be found [here](https://github.com/Vanderbilt-VR-2026/Projector/blob/main/docs/VR-SPRINT4.mov).
+The Sprint 5 demo video can be found [here](https://github.com/Vanderbilt-VR-2026/Projector/blob/main/docs/VR-SPRINT5.mp4).
 
 ## Audio Credits
 
