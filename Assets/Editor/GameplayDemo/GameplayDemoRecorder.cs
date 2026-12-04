@@ -15,9 +15,10 @@ namespace Projector.EditorTools.Demo
     //   Projector > Record Pitch Stage     Kevin's eyes building the level with the team    -> Builds/Demo/stage
     //   Projector > Record Pitch Race      the race on the team's level, Kevin watching     -> Builds/Demo/race
     //   Projector > Record Pitch Results   the race again, then results, the rope, curtains -> Builds/Demo/results
-    //   Projector > Record Curtain Call    the five of us on stage, one line each           -> Builds/Demo/curtain
+    //   Projector > Record Pitch Tech      Kevin's eyes on how casting, scaling, light work -> Builds/Demo/tech
+    //   Projector > Record Curtain Call    the devs on stage wave Kevin goodbye              -> Builds/Demo/curtain
     // From a shell:
-    //   Unity -batchmode -projectPath . -executeMethod Projector.EditorTools.Demo.GameplayDemoRecorder.RecordFromCommandLine [-demoMode exterior|team|lobby|stage|race|results|curtain] [-demoOutput <folder>]
+    //   Unity -batchmode -projectPath . -executeMethod Projector.EditorTools.Demo.GameplayDemoRecorder.RecordFromCommandLine [-demoMode exterior|team|lobby|stage|tech|race|results|curtain] [-demoOutput <folder>]
     // Nothing here ships: the directors are compiled into the editor only, and only start when this asks for them.
     [InitializeOnLoad]
     public static class GameplayDemoRecorder
@@ -34,6 +35,7 @@ namespace Projector.EditorTools.Demo
         const string Race = "race";
         const string Results = "results";
         const string Curtain = "curtain";
+        const string Tech = "tech";
         const string LobbyScene = "Assets/Scenes/LandingMenu.unity";
 
         static GameplayDemoRecorder()
@@ -61,6 +63,9 @@ namespace Projector.EditorTools.Demo
 
         [MenuItem("Projector/Record Pitch Results")]
         public static void RecordResultsFromMenu() => Begin(Results, DefaultOutput(Results), exitWhenDone: false);
+
+        [MenuItem("Projector/Record Pitch Tech")]
+        public static void RecordTechFromMenu() => Begin(Tech, DefaultOutput(Tech), exitWhenDone: false);
 
         [MenuItem("Projector/Record Curtain Call")]
         public static void RecordCurtainFromMenu() => Begin(Curtain, DefaultOutput(Curtain), exitWhenDone: false);
@@ -107,7 +112,13 @@ namespace Projector.EditorTools.Demo
             var output = SessionState.GetString(OutputKey, DefaultOutput(mode));
             if (change == PlayModeStateChange.EnteredPlayMode)
             {
-                if (mode == Curtain)
+                if (mode == Tech)
+                {
+                    var director = new GameObject("Pitch Tech").AddComponent<PitchTechDirector>();
+                    director.OutputFolder = output;
+                    director.Finished += () => EditorApplication.ExitPlaymode();
+                }
+                else if (mode == Curtain)
                 {
                     var director = new GameObject("Curtain Call").AddComponent<CurtainCallDirector>();
                     director.OutputFolder = output;
