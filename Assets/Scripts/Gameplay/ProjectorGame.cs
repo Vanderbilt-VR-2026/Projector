@@ -303,6 +303,31 @@ namespace Projector.Gameplay
             return label;
         }
 
+        // Fixed in the room, not to the head: hovering above the end of the table nearest the projection
+        // screen, clear of the item-placement area, and turned to face the players' side of the table.
+        void PlaceBuildHudAtTable()
+        {
+            // Fallbacks match the ProjectorRoom layout: a 5.25 m table along x at z 0.55, screen on the -x wall.
+            var tableBounds = new Bounds(new Vector3(0f, TableTop, 0.55f), new Vector3(5.25f, 0f, 1.35f));
+            var tabletop = GameObject.Find("Long Table/Tabletop");
+            if (tabletop != null && tabletop.TryGetComponent<Renderer>(out var tableRenderer))
+                tableBounds = tableRenderer.bounds;
+            var screen = GameObject.Find("Projection Screen");
+            var screenX = screen != null ? screen.transform.position.x : -4f;
+
+            var endX = screenX < tableBounds.center.x ? tableBounds.min.x + 0.3f : tableBounds.max.x - 0.3f;
+            var position = new Vector3(endX, tableBounds.max.y + 0.4f, tableBounds.center.z);
+            buildHud.transform.SetParent(null, false);
+            buildHud.transform.position = position;
+
+            // A world-space canvas reads from behind its forward, so point forward away from the players' row
+            // (they stand along the table's near side, centred on it). Yaw only, so it stays upright.
+            var players = new Vector3(tableBounds.center.x, position.y, tableBounds.min.z - 0.4f);
+            buildHud.transform.rotation = Quaternion.LookRotation(position - players, Vector3.up);
+            // Larger than the old head-locked HUD: it's now read from across the table.
+            buildHud.transform.localScale = Vector3.one * 0.0015f;
+        }
+
         void UpdateBuildHud()
         {
             if (buildHud == null)
@@ -314,12 +339,7 @@ namespace Projector.Gameplay
                 if (camera != null)
                 {
                     buildHud.worldCamera = camera;
-                    buildHud.transform.SetParent(camera.transform, false);
-                    // Pinned to the top middle of the view, clear of the central item-placement area,
-                    // and tilted down to face the eye so it reads square-on.
-                    var offset = new Vector3(0f, 0.65f, 1f);
-                    buildHud.transform.localPosition = offset;
-                    buildHud.transform.localRotation = Quaternion.LookRotation(offset);
+                    PlaceBuildHudAtTable();
                 }
             }
             buildHud.gameObject.SetActive(Phase.Value == GamePhase.Building && !isLocallyPaused

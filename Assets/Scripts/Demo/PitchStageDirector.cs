@@ -291,15 +291,9 @@ namespace Projector.Demo
             kevin.Update(Time.deltaTime, eye);
             if (headset != null)
                 headset.SetPositionAndRotation(eye.position, eye.rotation);
-            // The HUD hangs high to clear a headset's tall view; the video's view is shorter, so bring it down.
-            if (Game.Current != null && GameField<Canvas>(Game.Current, "buildHud") is Canvas hud && hud.transform.parent == headset)
-            {
-                // In the headset it's always there; in the video it only shows when Kevin reaches for it (G13).
+            // The build HUD stands above the table's screen end; in the video it only shows when Kevin reaches for it (G13).
+            if (Game.Current != null && GameField<Canvas>(Game.Current, "buildHud") is Canvas hud)
                 hud.enabled = VideoTime >= 85.4f && VideoTime < 90f;
-                var offset = new Vector3(0f, 0.32f, 1f);
-                hud.transform.localPosition = offset;
-                hud.transform.localRotation = Quaternion.LookRotation(offset);
-            }
 
             var game = Game.Current;
             if (game == null)
